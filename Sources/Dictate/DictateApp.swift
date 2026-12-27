@@ -1,0 +1,57 @@
+import AppKit
+import DictateCore
+import SwiftUI
+
+@main
+enum DictateEntry {
+    @MainActor static func main() {
+        if CommandLine.arguments.count > 1 {
+            Task {
+                let code = await HeadlessCheck.run(arguments: Array(CommandLine.arguments.dropFirst()))
+                exit(code)
+            }
+            dispatchMain()
+        } else {
+            DictateApp.main()
+        }
+    }
+}
+
+@MainActor
+struct DictateApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    var body: some Scene {
+        MenuBarExtra {
+            DictateMenu(model: delegate.model)
+        } label: {
+            MenuBarLabel(model: delegate.model)
+        }
+        Settings { DictateSettingsView(model: delegate.model) }
+        Window("Conversations", id: "conversations") {
+            if let library = delegate.model.conversations {
+                ConversationsView(model: delegate.model, library: library)
+            } else {
+                Text("Dictate could not start. Check the menu for details.").padding()
+            }
+        }
+        .defaultSize(width: 770, height: 520)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = DictationModel()
+    private var hud: RecordingHUDController?
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        hud = RecordingHUDController(model: model)
+        model.start()
+        hud?.start()
+    }
+    func applicationWillTerminate(_ notification: Notification) {
+        hud?.stop()
+        model.stop()
+    }
+}

@@ -1,0 +1,3 @@
+macOS
+Wi-Fi
+USB-C

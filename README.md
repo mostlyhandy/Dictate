@@ -1,0 +1,40 @@
+# Dictate
+
+Hold **Fn**, speak, and release to paste into the focused app. Double-tap Fn to keep recording hands-free and press Escape to cancel. Dictate never sends your message. Press **Fn + Option** to read selected text aloud.
+
+I built Dictate because I wanted a dictation tool that fit how I work. I use it every day and share the source in case it makes someone else’s life easier. I maintain it in my spare time. Feedback and contributions are welcome, but I can’t promise support or a release schedule.
+
+## Build on your Mac
+
+This is a **source-only release** for Apple Silicon, macOS 26 or later and Swift 6.2 or later. Install Xcode or Apple’s Command Line Tools with the macOS SDK. From a trusted checkout, run
+
+```sh
+swift test --no-parallel
+scripts/build-app.sh --stage
+open build/Dictate.app
+```
+
+Dictate lives in the menu bar. The first launch downloads the speech and reading models. Allow time for the downloads before trying the shortcuts. Open **Settings → General**. Set the Globe key to **Do Nothing** in Keyboard settings. Grant Microphone for recording and Accessibility for the global shortcuts, text access and paste. Try dictating a short sentence in a blank document and check the result before sending it.
+
+The build script signs locally with an ad hoc signature unless you set `DICTATE_SIGN_IDENTITY` to your Developer ID Application identity. Rebuilding can require renewing macOS permissions. There is no installer, updater or notarized download. Use a separate macOS user for experiments with untrusted changes.
+
+## Choose what leaves your Mac
+
+Speech recognition and reading run locally with Parakeet and Kokoro. After the models download, you can dictate and read offline. No Mostly Handy account is required. Leave ChatGPT signed out and device sync off for local use.
+
+- **Optional cleanup** uses your own [ChatGPT account and plan](https://developers.openai.com/siwc/token-sharing-open-source). Dictate sends recognized text, applicable instructions, your dictionary and available nearby cursor text to OpenAI. A failed cleanup keeps the recognized words with local filler removal. Review important dictations.
+- **Selection edits**, **Clean Again** and [conversation summaries](docs/conversations.md) are separate online actions. Turning off automatic cleanup leaves those actions available when signed in. Editing sends selected text and an instruction. Summarizing sends the chosen conversation transcript after confirmation. Microphone audio stays local.
+- **Optional T3 Code integration** can read the latest reply using local Accessibility or follow a sent message through the local T3 database. [Learning](docs/quality.md) compares Agent pastes with the visible message you send after Return. Automatic reply reading and learning start off. Only approved suggestions become rules or terms.
+- **Optional [device sync](docs/devices.md)** shares your approved profile between paired Macs over Tailscale. It starts off. Pair only your own devices. A client can change dictionary entries and styles. You review incoming instruction text and conflicts.
+
+## Local data
+
+Dictate uses `~/Library/Application Support/Mostly Handy/Dictate`. History includes raw and revised text, the target app and failure details. **Clear History** clears dictations, leaving conversation recordings, profiles, diagnostics and backups intact. Manage recorded audio and transcripts in Finder. Reading diagnostics include the app name, counts, timing, memory and process events. They omit text previews and worker output.
+
+Dictate uses the clipboard to paste and to read selections. It tries to restore the previous contents. Clipboard managers and other apps with clipboard access may retain copies. ChatGPT credentials and pairing secrets use separate local Keychain entries. Exported profiles are plain JSON. Protect them like personal documents.
+
+## Contributing and reporting problems
+
+Read the [contributing guide](https://github.com/mostlyhandy/.github/blob/main/CONTRIBUTING.md). Use [Ideas](https://github.com/orgs/mostlyhandy/discussions/categories/ideas) for suggestions and [Q&A](https://github.com/orgs/mostlyhandy/discussions/categories/q-a) for questions. Use a made-up example for bug reports. Keep recordings, transcripts, profiles, diagnostic logs and pairing links out of public reports. [Report security concerns privately](https://github.com/mostlyhandy/.github/blob/main/SECURITY.md).
+
+Dictate is [MIT licensed](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies and model credits.

@@ -1,0 +1,600 @@
+import AppKit
+import ApplicationServices
+import Foundation
+import Observation
+
+public enum DictationState: Equatable, Sendable {
+    case idle, recording(handsFree: Bool), transcribing, cleaning, failed(String)
+    /// Nothing failed: the result is on the clipboard instead of pasted, and the message says why.
+    case copied(String)
+    /// Pasted, but something is worth knowing, such as cleanup falling back to the raw words.
+    case notice(String)
+}
+
+/// The UI replacement seam. Views read state and call these actions only.
+@Observable @MainActor
+public final class DictationModel {
+    public private(set) var state: DictationState = .idle
+    public private(set) var inputLevel: Float = 0
+    public private(set) var lastResult: DictationResult?
+    public private(set) var permissions = PermissionStatus()
+    public private(set) var fnHasSystemAction = false
+    public private(set) var history: [DictationResult] = []
+    public private(set) var dictionary: [String] = []
+    public private(set) var styles = StyleSettings.defaults
+    /// Chosen at Fn press from the app in front, so the pill can show it while recording.
+    public private(set) var activeStyle: DictationStyle = .agent
+    @ObservationIgnored private var activeApp: String?
+    @ObservationIgnored private var activePID: pid_t?
+    @ObservationIgnored private var targeting: Task<DictationTarget, Never>?
+    /// Fn+Shift: the words are an instruction for the selected text, not text to paste.
+    public private(set) var activeEdit = false
+    public private(set) var isReady = false
+    public private(set) var conversations: Conversations?
+    public private(set) var chatGPTAccount: ChatGPTCleaner?
+    public var chatGPTSignInStatus: ChatGPTSignInStatus { chatGPTAccount?.signInStatus ?? .signedOut }
+    public var settings: DictateSettings {
+        didSet {
+            settings.save()
+            if !settings.suggestSpellings { resetSuggestions() }
+            if settings.readVoice != reader.voice { reader.setVoice(settings.readVoice) }
+            if settings.readSpeed != reader.speed { reader.setSpeed(settings.readSpeed) }
+        }
+    }
+    /// Reads text aloud. The pill and menu observe its phase, clause and word.
+    public let reader: Reader
+    /// What the current fn press did to a read: nil if none was active, true if it paused one that
+    /// was playing, false if the read was already paused. A tap uses this to pause or resume.
+    @ObservationIgnored private var pressTouchedReader: Bool?
+    @ObservationIgnored private var readCapture: Task<Void, Never>?
+    /// Follows a dictation into T3 Code and hands back the agent's answer.
+    @ObservationIgnored public let t3Replies = T3Replies()
+    @ObservationIgnored private var replyDelivery: Task<Void, Never>?
+    @ObservationIgnored private var pipeline: DictationPipeline?
+    @ObservationIgnored private let capture = AudioCapture()
+    @ObservationIgnored private let monitor = FnEventMonitor()
+    @ObservationIgnored private let pasteboard = DictationPasteboard()
+    @ObservationIgnored private var levelTimer: Timer?
+    @ObservationIgnored private var permissionTimer: Timer?
+    @ObservationIgnored private var processing: Task<Void, Never>?
+    @ObservationIgnored private var warmup: Task<Void, Never>?
+    @ObservationIgnored private var recording: RecordingTranscription?
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var correctionCheck: Task<Void, Never>?
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    private var corrections = CorrectionSuggestions()
+    public var suggestions: [SpellingSuggestion] { corrections.suggestions }
+    public var proposedRules: [LearnedRule] { corrections.proposed }
+    public private(set) var personalization = Personalization()
+    public private(set) var learningError: String?
+    public private(set) var devices: DeviceSync?
+    public private(set) var devicesError: String?
+
+    public func dismiss(_ change: SpellingSuggestion) { corrections.dismiss(change) }
+    public func dismiss(_ rule: LearnedRule) { corrections.dismiss(rule) }
+
+    public func updateRule(_ rule: LearnedRule, accept: Bool) {
+        guard let storage = pipeline?.storage else { return }
+        do {
+            var updated = try storage.personalization()
+            if accept {
+                guard proposedRules.contains(rule), rule.valid else { return }
+                updated.accept(rule)
+            } else { updated.remove(rule) }
+            try storage.savePersonalization(updated)
+            personalization = updated
+            learningError = nil
+            corrections.dismiss(rule)
+        } catch { learningError = error.localizedDescription }
+    }
+
+    private func resetSuggestions() {
+        correctionCheck?.cancel()
+        corrections = CorrectionSuggestions()
+    }
+
+    private func checkSubmission() {
+        guard settings.suggestSpellings, corrections.watching,
+              let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == T3Code.bundleID else { return }
+        let pid = app.processIdentifier
+        let submitted = Date()
+        correctionCheck?.cancel()
+        correctionCheck = Task {
+            try? await Task.sleep(for: .milliseconds(750))
+            guard !Task.isCancelled, DictationPasteboard.isFrontmost(pid),
+                  let root = await TextAccessibility.shared.t3Tree(pid: pid),
+                  !Task.isCancelled, settings.suggestSpellings, DictationPasteboard.isFrontmost(pid),
+                  let sent = T3Code.latestUserText(in: root.node) else { return }
+            corrections.received(sent, dictionary: dictionary, approved: personalization.rules, now: submitted)
+        }
+    }
+
+    public init() {
+        settings = DictateSettings()
+        let telemetry = ReadTelemetry()
+        let synthesizer = IsolatedKokoroSynthesizer(telemetry: telemetry)
+        reader = Reader(synthesizer: synthesizer, output: SpeechOutput(), telemetry: telemetry)
+        reader.voice = settings.readVoice
+        reader.speed = settings.readSpeed
+        capture.onFailure = { [weak self] message in self?.failRecording(message) }
+        reader.onFailure = { [weak self] message in self?.state = .failed(message) }
+        t3Replies.onReply = { [weak self] reply in self?.deliver(reply: reply) }
+    }
+
+    public func start() {
+        guard !started else { return }
+        started = true
+        // Global fallback for AX objects without a shorter timeout. IPC runs on TextAccessibility.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
+        fnHasSystemAction = Permissions.fnHasSystemAction
+        do {
+            let pipeline = try DictationPipeline(settings: settings)
+            self.pipeline = pipeline
+            do {
+                let devices = try DeviceSync(storage: pipeline.storage)
+                devices.refresh = { [weak self] in
+                    guard let self else { return }
+                    do {
+                        let current = try pipeline.storage.profile()
+                        if dictionary != current.dictionary { dictionary = current.dictionary }
+                        if styles != current.styles { styles = current.styles }
+                        if personalization != current.learned { personalization = current.learned }
+                    } catch { devicesError = error.localizedDescription }
+                }
+                self.devices = devices
+                devices.start()
+            } catch { devicesError = error.localizedDescription }
+            wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+            ) { [transcriber = pipeline.transcriber] _ in Task { await transcriber.refreshAfterIdle() } }
+            conversations = Conversations(directory: pipeline.storage.directory, transcriber: pipeline.transcriber)
+            chatGPTAccount = pipeline.chatGPT
+            dictionary = try pipeline.storage.dictionary()
+            styles = try pipeline.storage.styles()
+            do { personalization = try pipeline.storage.personalization() }
+            catch { learningError = error.localizedDescription }
+            history = try pipeline.storage.history().reversed()
+            lastResult = history.first
+            warmup = Task {
+                do {
+                    try await pipeline.warm(settings: settings); isReady = true
+                    // Then the reading voice, so no read ever waits ~2.5 s for a cold start.
+                    reader.prewarm()
+                }
+                catch { failRecording(error.localizedDescription) }
+            }
+        } catch { state = .failed(error.localizedDescription) }
+        monitor.onAction = { [weak self] action in self?.handle(action) }
+        monitor.onShift = { [weak self] in
+            if case .recording = self?.state { self?.activeEdit = true }
+        }
+        monitor.onRead = { [weak self] in self?.readAloud() }
+        monitor.onReturn = { [weak self] in self?.checkSubmission() }
+        monitor.onTap = { [weak self] in self?.tapped() }
+        monitor.onEscape = { [weak self] tapPending in self?.escapePressed(tapPending: tapPending) }
+        refreshPermissions()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshPermissions() }
+        }
+        permissionTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    public func stop() {
+        devices?.stop()
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        resetSuggestions()
+        conversations?.shutdown()
+        t3Replies.cancel(); replyDelivery?.cancel()
+        reader.shutdown()
+        readCapture?.cancel()
+        warmup?.cancel(); processing?.cancel(); targeting?.cancel()
+        recording?.cancel(); recording = nil
+        levelTimer?.invalidate(); permissionTimer?.invalidate()
+        monitor.stop()
+        _ = try? capture.stop()
+        pasteboard.restore()
+    }
+
+    public func cancel() {
+        cancelRecording(resetGesture: true)
+    }
+    public func signInWithChatGPT() {
+        Task { try? await chatGPTAccount?.signInWithChatGPT() }
+    }
+    public func signOutOfChatGPT() {
+        Task { try? await chatGPTAccount?.signOutOfChatGPT() }
+    }
+    private func failRecording(_ message: String) {
+        // Stop unconditionally before publishing failure; release/Esc require .recording.
+        _ = try? capture.stop()
+        levelTimer?.invalidate(); levelTimer = nil; inputLevel = 0
+        recording?.cancel(); recording = nil
+        monitor.reset()
+        state = .failed(message)
+    }
+    private func cancelRecording(resetGesture: Bool) {
+        guard case .recording = state else { return }
+        _ = try? capture.stop()
+        levelTimer?.invalidate(); levelTimer = nil; inputLevel = 0
+        recording?.cancel(); recording = nil
+        if resetGesture { monitor.reset() }
+        state = .idle
+    }
+    public func copyLast() {
+        do { if let lastResult { try pasteboard.copy(lastResult.text) } }
+        catch { state = .failed(error.localizedDescription) }
+    }
+    private func copyResult(_ text: String, message: String) {
+        do { try pasteboard.copy(text); state = .copied(message) }
+        catch { state = .failed(error.localizedDescription) }
+    }
+    public func copyRaw(_ entry: DictationResult) {
+        copyResult(entry.raw, message: "Raw transcript copied")
+    }
+    /// Runs cleanup on an entry's raw words again, updates it in history and copies the result.
+    public func recleanHistoryEntry(_ entry: DictationResult) {
+        guard processing == nil, let pipeline else { return }
+        if case .recording = state { return }
+        processing = Task {
+            defer { processing = nil }
+            state = .cleaning
+            let result = await pipeline.reclean(entry)
+            guard !Task.isCancelled else { return }
+            if let reason = result.fallbackReason {
+                state = .failed("Couldn't clean again: \(reason.notice.components(separatedBy: ";")[0])"); return
+            }
+            do { try pipeline.storage.replace(result) } catch { state = .failed(error.localizedDescription); return }
+            if let index = history.firstIndex(where: { $0.id == result.id }) { history[index] = result }
+            if lastResult?.id == result.id { lastResult = result }
+            copyResult(result.text, message: "Cleaned again and copied")
+        }
+    }
+    public func clearHistory() {
+        do { try pipeline?.storage.clearHistory(); history = []; lastResult = nil; resetSuggestions() }
+        catch { state = .failed(error.localizedDescription) }
+    }
+    public func addDictionaryTerm(_ term: String) {
+        let additions = term.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        do {
+            guard let storage = pipeline?.storage else { return }
+            var terms = try storage.dictionary()
+            for term in additions where !terms.contains(term) { terms.append(term) }
+            try storage.saveDictionary(terms); dictionary = terms
+        } catch { state = .failed(error.localizedDescription) }
+    }
+    public func removeDictionaryTerm(_ term: String) {
+        do {
+            guard let storage = pipeline?.storage else { return }
+            let terms = try storage.dictionary().filter { $0 != term }
+            try storage.saveDictionary(terms); dictionary = terms
+        } catch { state = .failed(error.localizedDescription) }
+    }
+    public func updateStyles(_ change: (inout StyleSettings) -> Void) {
+        guard let storage = pipeline?.storage else { return }
+        var next = styles
+        change(&next)
+        do { try storage.saveStyles(next); styles = next }
+        catch { state = .failed(error.localizedDescription) }
+    }
+    /// Rewrites the selection in the app in front without speaking, from the menu.
+    public func editSelection(_ preset: EditPreset) {
+        guard processing == nil else { return }
+        if case .recording = state { return }
+        let target = DictationTarget.currentApp()
+        processing = Task {
+            defer { processing = nil }
+            guard let selection = await pasteboard.copySelection(pid: target.pid, userInputCount: { self.monitor.userInputCount }) else {
+                state = .failed("Select some text to edit first."); return
+            }
+            let target = await target.readingPageTitle()
+            await edit(selection: selection, instruction: preset.instruction, style: styles.style(for: target))
+        }
+    }
+    private func edit(selection: DictationPasteboard.Selection, instruction: String, style: DictationStyle) async {
+        guard !Task.isCancelled, let pipeline else { return }
+        state = .cleaning
+        guard !selection.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            state = .failed("Select some text to edit first."); return
+        }
+        let result = await pipeline.edit(selection.text, instruction: instruction, style: style)
+        guard !Task.isCancelled else { return }
+        // Pasting a fallback would replace the selection with itself at best; leave the text alone.
+        guard !result.fallback else { state = .failed("Couldn't edit; your text is unchanged."); return }
+        let released = await DictationPasteboard.waitForModifiers()
+        guard !Task.isCancelled else { return }
+        guard released else {
+            copyResult(result.text, message: "Edit copied, not pasted: keys were held"); return
+        }
+        // A click elsewhere while Luna worked would paste the edit in the wrong place.
+        let stillSelected = await pasteboard.stillSelected(selection)
+        guard !Task.isCancelled else { return }
+        if !stillSelected {
+            copyResult(result.text, message: "Edit copied, not pasted: couldn't confirm the selection"); return
+        }
+        do { try pasteboard.paste(result.text); state = .idle }
+        catch { copyResult(result.text, message: "Edit copied, not pasted: paste failed") }
+    }
+    public func requestMicrophone() {
+        Task { await Permissions.requestMicrophone(); refreshPermissions() }
+    }
+    public func requestAccessibility() { Permissions.requestAccessibility(); refreshPermissions() }
+    public func openKeyboardSettings() { Permissions.openKeyboardSettings() }
+    public func refreshPermissions() {
+        permissions = Permissions.status()
+        if permissions.accessibility {
+            if !monitor.start() { state = .failed("Could not listen for Fn. Check Accessibility access and reopen Dictate.") }
+        } else {
+            cancel()
+            monitor.stop()
+        }
+    }
+
+    public var canRecordConversation: Bool {
+        switch state {
+        case .recording, .transcribing, .cleaning: return false
+        default:
+            return isReady && permissions.microphone == .granted && conversations?.busy == false
+                && processing == nil && recording == nil && readCapture == nil && !reader.isActive
+        }
+    }
+
+    public func recordConversation() {
+        guard canRecordConversation else { return }
+        monitor.reset()
+        conversations?.record()
+    }
+
+    // MARK: Reading
+
+    /// fn + ⌥ or the menu: read the selection, or text after the cursor. Stops a read already going.
+    public func readAloud() {
+        guard conversations?.isRecording != true else { return }
+        if reader.isActive { reader.stop(); return }
+        switch state {
+        case .recording, .transcribing, .cleaning: return
+        default: break
+        }
+        guard processing == nil, readCapture == nil else { return }
+        guard permissions.accessibility else {
+            state = .failed("Grant Accessibility access in the Dictate menu."); return
+        }
+        let target = DictationTarget.currentApp()
+        // If the TTS worker was unloaded while idle, start waking it while text is being captured.
+        reader.prewarm()
+        readCapture = Task {
+            defer { readCapture = nil }
+            await CursorContext.prepare(target)
+            let found = await readableText(in: target)
+            // fn went down while the text was being found: that recording comes first, and the
+            // state belongs to it now.
+            guard !Task.isCancelled, !isDictating else { return }
+            guard case .text(let text) = found, reader.read(text, app: target.appName) else {
+                state = .notice(found == .noReply ? "No reply to read yet" : "Select text to read"); return
+            }
+            state = .idle
+        }
+    }
+
+    private var isDictating: Bool {
+        if conversations?.isRecording == true { return true }
+        return switch state {
+        case .recording, .transcribing, .cleaning: true
+        default: false
+        }
+    }
+
+    /// Nothing is being dictated, processed or read, so a reply can start without talking over you.
+    private var readyToRead: Bool {
+        !isDictating && processing == nil && readCapture == nil && !reader.isActive
+    }
+
+    private func deliver(reply: String) {
+        replyDelivery?.cancel()
+        replyDelivery = Task {
+            // Wait up to ten minutes for a quiet moment rather than interrupt.
+            for _ in 0..<1_200 where !readyToRead {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            guard !Task.isCancelled, settings.readT3Replies, readyToRead else { return }
+            reader.read(reply, app: "T3 Code")
+        }
+    }
+
+    public func previewVoice(_ voice: ReadVoice) {
+        guard !isDictating else { return }
+        reader.stop(fade: 0.03)
+        reader.read("Hi, I'm \(voice.name). This is how I'll sound when I read to you.", voice: voice, app: "Dictate Settings")
+    }
+
+    private enum Readable: Equatable { case text(String), noReply, nothing }
+
+    private func readableText(in target: DictationTarget) async -> Readable {
+        guard let pid = target.pid else { return .nothing }
+        let selection = await TextAccessibility.shared.selection(pid: pid)
+        if selection?.secure == true { return .nothing }
+        if let text = selection?.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .text(text) }
+        // T3 Code with nothing selected: the agent's latest reply in the open thread.
+        if target.bundleID == T3Code.bundleID {
+            let bundleURL = NSRunningApplication(processIdentifier: pid)?.bundleURL
+            switch await T3Code.capture(pid: pid, bundleURL: bundleURL)?.reply {
+            case .text(let reply): return .text(reply)
+            case .noReply?: return .noReply
+            // Not a thread T3 could show us. The focused field would be your draft in the composer,
+            // which isn't what fn + option means here.
+            case nil: return .nothing
+            }
+        }
+        // Only fall back to Copy when Accessibility couldn't tell us; an empty caret in an editor
+        // would otherwise copy its whole line in some apps.
+        if selection?.checkable != true,
+           let copied = await pasteboard.copySelection(pid: pid, userInputCount: { self.monitor.userInputCount })?.text,
+           !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .text(copied)
+        }
+        guard DictationPasteboard.isFrontmost(pid) else { return .nothing }
+        if let text = await TextAccessibility.shared.textFromCursor(pid: pid),
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .text(text)
+        }
+        return .nothing
+    }
+
+    /// A lone fn tap: pause a playing read (already paused when fn went down), or resume a paused one.
+    private func tapped() {
+        guard let wasPlaying = pressTouchedReader else { return }
+        pressTouchedReader = nil
+        if !wasPlaying { reader.resume() }
+    }
+
+    /// - Parameter tapPending: fn was tapped and released moments ago; the "recording" is only the
+    ///   gesture waiting to see whether a second tap follows.
+    private func escapePressed(tapPending: Bool) {
+        // During a real recording, Esc belongs to dictation, which cancels it.
+        if case .recording = state, !tapPending { return }
+        pressTouchedReader = nil
+        if reader.isActive { reader.stop() }
+    }
+
+    private func handle(_ action: FnGesture.Action) {
+        if conversations?.isRecording == true { monitor.reset(); return }
+        switch action {
+        case .start:
+            // A read still finding its text gives way to the recording.
+            readCapture?.cancel()
+            // Before the microphone opens, so the recording never hears the voice.
+            if reader.isActive {
+                pressTouchedReader = reader.phase != .paused
+                reader.pause()
+            } else {
+                pressTouchedReader = nil
+            }
+            beginRecording()
+        case .latch:
+            if case .recording = state { state = .recording(handsFree: true) }
+        case .finish: finishRecording()
+        case .cancel: cancelRecording(resetGesture: false)
+        }
+    }
+    private func beginRecording() {
+        guard processing == nil, let pipeline else { monitor.reset(); return }
+        guard permissions.ready else {
+            state = .failed("Grant microphone and Accessibility access in the Dictate menu.")
+            monitor.reset(); return
+        }
+        do {
+            try capture.start()
+            Task { await pipeline.transcriber.refreshAfterIdle() }
+            let target = DictationTarget.currentApp()
+            // Read per dictation, like the dictionary, so external edits to styles.json apply too.
+            styles = (try? pipeline.storage.styles()) ?? styles
+            activeStyle = styles.style(for: target)
+            activeApp = target.appName
+            activePID = target.pid
+            activeEdit = false
+            let recording = RecordingTranscription(transcriber: pipeline.transcriber)
+            self.recording = recording
+            // Wake Electron and read browser titles without blocking the Fn event tap.
+            targeting = Task {
+                await CursorContext.prepare(target)
+                let target = await target.readingPageTitle()
+                if self.recording === recording { activeStyle = styles.style(for: target) }
+                return target
+            }
+            pipeline.prepareCleanup(settings: settings)
+            state = .recording(handsFree: false)
+            let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.inputLevel = self.capture.inputLevel
+                    if let recording = self.recording {
+                        recording.append(self.capture.samples(since: recording.sampleCount))
+                    }
+                }
+            }
+            levelTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        } catch { monitor.reset(); state = .failed(error.localizedDescription) }
+    }
+    private func finishRecording() {
+        guard case .recording = state, let pipeline else { return }
+        levelTimer?.invalidate(); levelTimer = nil; inputLevel = 0
+        do {
+            let samples = try capture.stop()
+            guard let recording else { state = .idle; return }
+            self.recording = nil
+            guard AudioCapture.hasAudio(samples) else { recording.cancel(); state = .idle; return }
+            recording.append(Array(samples.dropFirst(recording.sampleCount)))
+            state = .transcribing
+            let settings = settings, app = activeApp, pid = activePID, isEdit = activeEdit, targeting = targeting
+            self.targeting = nil
+            if isEdit {
+                processing = Task {
+                    defer { processing = nil }
+                    do {
+                        // Capture the target before ASR can yield long enough for the selection to move.
+                        guard let selection = await pasteboard.copySelection(pid: pid, userInputCount: { self.monitor.userInputCount }) else {
+                            recording.cancel(); state = .failed("Select some text to edit first."); return
+                        }
+                        let instruction = try await recording.finish().text
+                        try Task.checkCancellation()
+                        guard !instruction.isEmpty else { state = .idle; return }
+                        let target = await targeting?.value
+                        try Task.checkCancellation()
+                        await edit(selection: selection, instruction: instruction, style: target.map(styles.style(for:)) ?? activeStyle)
+                    } catch { state = .failed(error.localizedDescription) }
+                }
+                return
+            }
+            processing = Task {
+                defer { processing = nil }
+                do {
+                    let insertionTarget = await pasteboard.insertionTarget(pid: pid)
+                    let context = await CursorContext.read(pid: pid)
+                    let target = await targeting?.value
+                    let style = target.map(styles.style(for:)) ?? activeStyle
+                    try Task.checkCancellation()
+                    guard let result = try await pipeline.process(recording, audioSeconds: Double(samples.count) / 16_000,
+                        settings: settings, style: style, app: app, context: context, onCleaning: { self.state = .cleaning }) else {
+                        state = .idle; return
+                    }
+                    try Task.checkCancellation()
+                    lastResult = result
+                    // History failures must not prevent delivery of an existing transcript.
+                    var historyError: String?
+                    do { try pipeline.storage.append(result); history.insert(result, at: 0) }
+                    catch { historyError = error.localizedDescription }
+                    let released = await DictationPasteboard.waitForModifiers()
+                    try Task.checkCancellation()
+                    guard released else {
+                        copyResult(result.text, message: "Copied, not pasted: keys were held"); return
+                    }
+                    // Spaces come from the field as it is now; unknown means paste as is.
+                    let pasteContext = await CursorContext.read(pid: pid)
+                    try Task.checkCancellation()
+                    guard let pid, DictationPasteboard.isFrontmost(pid) else {
+                        copyResult(result.text, message: "Copied, not pasted: you switched apps"); return
+                    }
+                    if let insertionTarget, !(await pasteboard.stillSelected(insertionTarget)) {
+                        try Task.checkCancellation()
+                        copyResult(result.text, message: "Copied, not pasted: the cursor moved"); return
+                    }
+                    try Task.checkCancellation()
+                    try pasteboard.paste(pasteContext?.joined(result.text) ?? result.text)
+                    let bundleID = target?.bundleID ?? NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+                    if settings.readT3Replies, bundleID == T3Code.bundleID { t3Replies.watch(pasted: result.text) }
+                    if settings.suggestSpellings, bundleID == T3Code.bundleID, style == .agent {
+                        corrections.pasted(result.text, raw: result.raw)
+                    }
+                    let warning: DictationState? = style == .agent && DictationQuality.ambiguous(result.raw)
+                        ? .notice("Check the last instruction before sending") : nil
+                    state = historyError.map { .failed("Pasted, but could not save history: \($0)") }
+                        ?? warning ?? result.fallbackReason.map { .notice($0.notice) } ?? .idle
+                } catch { state = .failed(error.localizedDescription) }
+            }
+        } catch {
+            recording?.cancel(); recording = nil
+            state = .failed(error.localizedDescription)
+        }
+    }
+}

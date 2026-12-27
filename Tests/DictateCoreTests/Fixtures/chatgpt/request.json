@@ -1,0 +1,14 @@
+{
+  "model": "gpt-6-luna",
+  "reasoning": {
+    "effort": "low"
+  },
+  "store": false,
+  "stream": true,
+  "input": [
+    {
+      "role": "user",
+      "content": "fixture prompt"
+    }
+  ]
+}
