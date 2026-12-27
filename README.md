@@ -4,11 +4,21 @@ Hold **Fn**, speak, and release to paste into the focused app. Double-tap Fn to 
 
 I built Dictate because I wanted a dictation tool that fit how I work. I use it every day and share the source in case it makes someone else’s life easier. I maintain it in my spare time. Feedback and contributions are welcome, but I can’t promise support or a release schedule.
 
-**0.0.1 alpha is in development.** Build from source for now. Check the [changelog](CHANGELOG.md) and [GitHub Releases](https://github.com/mostlyhandy/Dictate/releases) for announcements. Verify important text before sending it. Keep independent backups of important recordings and profiles.
+## Install Dictate for Mac
+
+**[Download Dictate 0.0.1 alpha](https://github.com/mostlyhandy/Dictate/releases/download/v0.0.1-alpha/Dictate-0.0.1-arm64.zip)** · Apple Silicon · macOS 26 or later · [Release notes](https://github.com/mostlyhandy/Dictate/releases/tag/v0.0.1-alpha)
+
+This is **early alpha software**. Verify important text before sending it. Keep independent backups of important recordings and profiles.
+
+1. Unzip the download. Quit any running copy of Dictate, drag **Dictate.app** into Applications and open it. The app lives in the menu bar.
+2. Allow time for the first launch to download speech and reading models. In macOS Keyboard settings, set the Globe key to **Do Nothing**.
+3. Open **Dictate → Settings → General**. Grant Microphone for recording and Accessibility for global shortcuts, text access and paste. Try a short sentence in a blank document.
+
+The download is signed and notarized. For future releases, use **Check for Updates…** in the menu or turn on automatic checks in Settings. See the [changelog](CHANGELOG.md) for version history.
 
 ## Build on your Mac
 
-Dictate is **early alpha software** for Apple Silicon, macOS 26 or later and Swift 6.2 or later. Install Xcode or Apple’s Command Line Tools with the macOS SDK. From a trusted checkout, run
+Building from source requires Swift 6.2 or later. Install Xcode or Apple’s Command Line Tools with the macOS SDK. From a trusted checkout, run
 
 ```sh
 swift test --no-parallel
@@ -16,7 +26,7 @@ scripts/build-app.sh --stage
 open build/Dictate.app
 ```
 
-Dictate lives in the menu bar. The first launch downloads the speech and reading models. Allow time for the downloads before trying the shortcuts. Open **Settings → General**. Set the Globe key to **Do Nothing** in Keyboard settings. Grant Microphone for recording and Accessibility for the global shortcuts, text access and paste. Try dictating a short sentence in a blank document and check the result before sending it.
+Follow steps 2 and 3 above to finish setup.
 
 The build script signs locally with an ad hoc signature unless you set `DICTATE_SIGN_IDENTITY` to your Developer ID Application identity. Rebuilding can require renewing macOS permissions. Local builds omit the updater. Rebuild from trusted source to upgrade. Use a separate macOS user for experiments with untrusted changes.
 
