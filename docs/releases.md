@@ -18,6 +18,8 @@ Develop on the public main branch. Keep personal data and old private history ou
 
 ## Test the exact candidate before publishing
 
+Sparkle 2.11.1 [checks whether the app can restart](https://github.com/sparkle-project/Sparkle/blob/2.11.1/Sparkle/SPUInstallerDriver.m#L503-L535) before proceeding with installation. If Dictate is busy the attempt is canceled. Finish the recording or other work and check again. Verify this behavior with each Sparkle upgrade.
+
 On a clean supported Mac, verify the ZIP hash, Gatekeeper acceptance, first launch, model download, permission prompts, physical shortcuts, recording, reading and quitting. Inspect bundled notices. Use synthetic profiles. Test a real update from the previous release in isolation with a signed test feed, including deferral during recording. For the first release use a lower-numbered test build. Verify automatic checks start off, manual checks work, opt-in works and damaged archives and feeds fail. Check rules, history, audio, preferences, account and paired devices after restart. Test exchange with an older peer, an offline edit and an unknown format. Record the tested commit, digest, hardware, results and recovery plan privately. Stop if any gate fails.
 
 After those checks and explicit publication approval, run `bun run scripts/release.ts publish <tested-ZIP-SHA256>`. This verifies the prepared candidate, creates a GitHub prerelease and verifies the anonymous download before updating the signed feed on the separate updates branch. Only the app ZIP goes on the release. Confirm the prerelease page and raw feed without signing in and check an installed older copy. GitHub caching can delay availability.

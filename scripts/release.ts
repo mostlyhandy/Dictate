@@ -25,8 +25,9 @@ const hash = (path: string) => createHash("sha256").update(readFileSync(path)).d
 const version = plist("scripts/Info.plist", "CFBundleShortVersionString");
 const build = plist("scripts/Info.plist", "CFBundleVersion");
 assert(/^0\.0\.[1-9]\d*$/.test(version) && /^[1-9]\d{0,3}$/.test(build) && Number(build) > 1);
-const notes = readFileSync("CHANGELOG.md", "utf8").split(/^## /m)[1];
-assert(notes?.startsWith(version + "\n") && notes.includes("Alpha"), "Update the alpha changelog first");
+const section = readFileSync("CHANGELOG.md", "utf8").split(/^## /m)[1];
+assert(section?.startsWith(version + "\n") && section.includes("Alpha"), "Update the alpha changelog first");
+const notes = section.slice(version.length).trim();
 const tag = `v${version}-alpha`;
 const filename = `Dictate-${version}-arm64.zip`;
 const prefix = `https://github.com/${repo}/releases/download/${tag}/`;
@@ -59,7 +60,7 @@ function toolsPath(): string {
     assert.equal(paths.length, 1, "Expected one pinned Sparkle distribution");
     return paths[0]!;
 }
-const app = source + "/build/Dictate.app";
+const app = source + "/build/official/Dictate.app";
 const receipt = root + "/receipt.json";
 const keyArgs = ["--account", account];
 let seed: string | undefined;
@@ -130,13 +131,16 @@ const xml = readFileSync(feed, "utf8");
 assert(xml.includes(`<sparkle:bundleIdentifier>${account}</sparkle:bundleIdentifier>`));
 assert(xml.includes(`<sparkle:version>${build}</sparkle:version>`));
 assert(xml.includes(`url="${prefix}${filename}"`));
-const signature = xml.match(/sparkle:edSignature="([^"]+)"/)?.[1];
+const signature = xml.match(/<enclosure\b[^>]*sparkle:edSignature="([^"]+)"/)?.[1];
 assert(signature);
 verify(zip, signature);
 if (rehearsal) {
     const altered = root + "/altered.xml";
     writeFileSync(altered, xml.replace(filename, "changed.zip"));
     assert.throws(() => verify(altered), "Modified feed must fail verification");
+    const damaged = root + "/damaged.zip";
+    writeFileSync(damaged, readFileSync(zip).subarray(0, -1));
+    assert.throws(() => verify(damaged, signature), "Modified archive must fail verification");
     console.log("Rehearsal passed. No notarization, tag or upload.", root);
 } else if (!publish) {
     writeFileSync(receipt, JSON.stringify({ head, parent, zip: hash(zip), feed: hash(feed) }));

@@ -33,7 +33,9 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate {
 
     func allowedSystemProfileKeys(for updater: SPUUpdater) -> [String]? { [] }
 
-    // A check started while idle can finish during a recording or a paste.
+    // Sparkle 2.11.1 SPUInstallerDriver.m (mayUpdateAndRestart) aborts
+    // installation before termination on false. Retry when idle. Recheck
+    // this behavior when upgrading Sparkle.
     func updaterShouldRelaunchApplication(_ updater: SPUUpdater) -> Bool {
         model?.readyToRestart == true
     }

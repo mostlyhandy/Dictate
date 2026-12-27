@@ -16,9 +16,13 @@ fi
 if [[ "$mode" == --personal || "$mode" == --official ]]; then
     [[ "$identity" != "-" ]] || { echo "Developer ID required" >&2; exit 1; }
 fi
-swift build "${args[@]}"
-bin_dir="$(swift build "${args[@]}" --show-bin-path)"
+# SwiftPM shares its product directory across traits. Keep the requested
+# executable and its resources together through signing.
 mkdir -p build
+mkdir build/packaging.lock || { echo "Another package build is active." >&2; exit 1; }
+trap 'rmdir build/packaging.lock' EXIT
+bin_dir="$(swift build "${args[@]}" --show-bin-path)"
+swift build "${args[@]}"
 stage="$(mktemp -d "$PWD/build/stage.XXXXXX")"
 app="$stage/Dictate.app"
 resources="$app/Contents/Resources"
@@ -26,6 +30,12 @@ info="$app/Contents/Info.plist"
 mkdir -p "$app/Contents/MacOS" "$resources"
 cp scripts/Info.plist "$info"
 cp "$bin_dir/Dictate" "$app/Contents/MacOS/Dictate"
+libraries="$(otool -L "$app/Contents/MacOS/Dictate")"
+if [[ "$mode" == --official ]]; then
+    [[ "$libraries" == *"@rpath/Sparkle.framework/"* ]] || exit 1
+else
+    [[ "$libraries" != *"Sparkle.framework/"* ]] || exit 1
+fi
 cp eval/cleanup-prompt.md eval/edit-prompt.md eval/vocabulary.txt LICENSE THIRD_PARTY_NOTICES.md "$resources/"
 for bundle in Dictate_DictateCore FluidAudio_FluidAudio; do
     ditto "$bin_dir/$bundle.bundle" "$resources/$bundle.bundle"
@@ -77,6 +87,9 @@ fi
 if [[ "$mode" == --install ]]; then
     mkdir -p "$HOME/Applications"
     destination="$installed"
+elif [[ "$mode" == --official ]]; then
+    mkdir -p build/official
+    destination="$PWD/build/official/Dictate.app"
 else
     destination="$PWD/build/Dictate.app"
 fi
