@@ -4,9 +4,11 @@ Hold **Fn**, speak, and release to paste into the focused app. Double-tap Fn to 
 
 I built Dictate because I wanted a dictation tool that fit how I work. I use it every day and share the source in case it makes someone else’s life easier. I maintain it in my spare time. Feedback and contributions are welcome, but I can’t promise support or a release schedule.
 
+**0.0.1 alpha is in development.** Build from source for now. Check the [changelog](CHANGELOG.md) and [GitHub Releases](https://github.com/mostlyhandy/Dictate/releases) for announcements. Verify important text before sending it. Keep independent backups of important recordings and profiles.
+
 ## Build on your Mac
 
-This is a **source-only release** for Apple Silicon, macOS 26 or later and Swift 6.2 or later. Install Xcode or Apple’s Command Line Tools with the macOS SDK. From a trusted checkout, run
+Dictate is **early alpha software** for Apple Silicon, macOS 26 or later and Swift 6.2 or later. Install Xcode or Apple’s Command Line Tools with the macOS SDK. From a trusted checkout, run
 
 ```sh
 swift test --no-parallel
@@ -16,12 +18,13 @@ open build/Dictate.app
 
 Dictate lives in the menu bar. The first launch downloads the speech and reading models. Allow time for the downloads before trying the shortcuts. Open **Settings → General**. Set the Globe key to **Do Nothing** in Keyboard settings. Grant Microphone for recording and Accessibility for the global shortcuts, text access and paste. Try dictating a short sentence in a blank document and check the result before sending it.
 
-The build script signs locally with an ad hoc signature unless you set `DICTATE_SIGN_IDENTITY` to your Developer ID Application identity. Rebuilding can require renewing macOS permissions. There is no installer, updater or notarized download. Use a separate macOS user for experiments with untrusted changes.
+The build script signs locally with an ad hoc signature unless you set `DICTATE_SIGN_IDENTITY` to your Developer ID Application identity. Rebuilding can require renewing macOS permissions. Local builds omit the updater. Rebuild from trusted source to upgrade. Use a separate macOS user for experiments with untrusted changes.
 
 ## Choose what leaves your Mac
 
 Speech recognition and reading run locally with Parakeet and Kokoro. After the models download, you can dictate and read offline. No Mostly Handy account is required. Leave ChatGPT signed out and device sync off for local use.
 
+- **Updates in official downloads** use Sparkle. Check manually in the menu or enable automatic checks and installation in Settings → General. Both start off. Checks fetch a signed feed from GitHub. GitHub and its download providers see ordinary connection information including your IP address. Dictate sends no transcripts, profile, pairing details or system report to check for updates. The [release guide](docs/releases.md) explains verification and recovery.
 - **Optional cleanup** uses your own [ChatGPT account and plan](https://developers.openai.com/siwc/token-sharing-open-source). Dictate sends recognized text, applicable instructions, your dictionary and available nearby cursor text to OpenAI. A failed cleanup keeps the recognized words with local filler removal. Review important dictations.
 - **Selection edits**, **Clean Again** and [conversation summaries](docs/conversations.md) are separate online actions. Turning off automatic cleanup leaves those actions available when signed in. Editing sends selected text and an instruction. Summarizing sends the chosen conversation transcript after confirmation. Microphone audio stays local.
 - **Optional T3 Code integration** can read the latest reply using local Accessibility or follow a sent message through the local T3 database. [Learning](docs/quality.md) compares Agent pastes with the visible message you send after Return. Automatic reply reading and learning start off. Only approved suggestions become rules or terms.

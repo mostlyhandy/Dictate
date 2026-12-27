@@ -376,6 +376,10 @@ public final class DictationModel {
         }
     }
 
+    public var readyToRestart: Bool {
+        readyToRead && recording == nil && conversations?.busy != true && devices?.busy != true
+    }
+
     private var isDictating: Bool {
         if conversations?.isRecording == true { return true }
         return switch state {

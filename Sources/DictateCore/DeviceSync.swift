@@ -5,7 +5,7 @@ import Security
 
 private enum PairingKey {
     static func query(_ id: UUID) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.mostlyhandy.dictate.pair",
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Installation.current.service + ".pair",
          kSecAttrAccount as String: id.uuidString]
     }
     static func add(_ token: String, id: UUID) throws {

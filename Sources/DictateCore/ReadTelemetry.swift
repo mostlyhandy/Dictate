@@ -147,7 +147,7 @@ public final class ReadTelemetry: Sendable {
 
     public static var defaultURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "Mostly Handy/Dictate/read-diagnostics.jsonl")
+            .appending(path: Installation.current.supportPath).appending(path: "read-diagnostics.jsonl")
     }
 
     public init(fileURL: URL = ReadTelemetry.defaultURL, maxBytes: Int = 1_048_576) {

@@ -1,57 +1,87 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --stage ) ]]; then
-    echo "Usage: scripts/build-app.sh [--stage]" >&2
+mode="${1:---install}"
+if [[ $# -gt 1 || ! "$mode" =~ ^--(install|stage|personal|official)$ ]]; then
+    echo "Usage: scripts/build-app.sh [--stage|--personal|--official]" >&2
     exit 2
 fi
 
-swift build -c release
-bin_dir="$(swift build -c release --show-bin-path)"
-app="$PWD/build/Dictate.app"
 identity="${DICTATE_SIGN_IDENTITY:--}"
-
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+installed="$HOME/Applications/Dictate.app"
+args=(-c release --disable-automatic-resolution)
+if [[ "$mode" == --official ]]; then
+    args+=(--traits OfficialUpdates)
+fi
+if [[ "$mode" == --personal || "$mode" == --official ]]; then
+    [[ "$identity" != "-" ]] || { echo "Developer ID required" >&2; exit 1; }
+fi
+swift build "${args[@]}"
+bin_dir="$(swift build "${args[@]}" --show-bin-path)"
+mkdir -p build
+stage="$(mktemp -d "$PWD/build/stage.XXXXXX")"
+app="$stage/Dictate.app"
+resources="$app/Contents/Resources"
+info="$app/Contents/Info.plist"
+mkdir -p "$app/Contents/MacOS" "$resources"
+cp scripts/Info.plist "$info"
 cp "$bin_dir/Dictate" "$app/Contents/MacOS/Dictate"
-cp eval/cleanup-prompt.md eval/edit-prompt.md eval/vocabulary.txt "$app/Contents/Resources/"
-# SwiftPM dependency resources must travel with the app too.
-for bundle in "$bin_dir/Dictate_DictateCore.bundle" "$bin_dir/FluidAudio_FluidAudio.bundle"; do
-    [ -d "$bundle" ] || continue
-    ditto "$bundle" "$app/Contents/Resources/$(basename "$bundle")"
+cp eval/cleanup-prompt.md eval/edit-prompt.md eval/vocabulary.txt LICENSE THIRD_PARTY_NOTICES.md "$resources/"
+for bundle in Dictate_DictateCore FluidAudio_FluidAudio; do
+    ditto "$bin_dir/$bundle.bundle" "$resources/$bundle.bundle"
 done
+cp .build/checkouts/FluidAudio/LICENSE "$resources/FluidAudio-LICENSE"
+ditto .build/checkouts/FluidAudio/ThirdPartyLicenses "$resources/ThirdPartyLicenses"
 
-cat > "$app/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-    <key>CFBundleExecutable</key><string>Dictate</string>
-    <key>CFBundleIdentifier</key><string>com.mostlyhandy.dictate</string>
-    <key>CFBundleName</key><string>Dictate</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>LSMinimumSystemVersion</key><string>26.0</string>
-    <key>LSUIElement</key><true/>
-    <key>NSMicrophoneUsageDescription</key><string>Dictate uses your microphone for Fn dictation and conversations you choose to record.</string>
-</dict></plist>
-PLIST
-
-# Use the login keychain explicitly. Unrelated locked build keychains earlier in
-# the user's search list can otherwise leave codesign waiting for authentication.
-if [[ "$identity" == "-" ]]; then
-    codesign --force --sign - --entitlements scripts/Dictate.entitlements "$app"
-else
-    codesign --force --keychain "$HOME/Library/Keychains/login.keychain-db" --options runtime --timestamp --entitlements scripts/Dictate.entitlements --sign "$identity" "$app"
+sign=(--force --sign "$identity")
+if [[ "$identity" != "-" ]]; then
+    sign+=(--keychain "$HOME/Library/Keychains/login.keychain-db" --options runtime --timestamp)
 fi
+if [[ "$mode" == --personal ]]; then
+    codesign --verify --deep --strict "$installed"
+    id="$(plutil -extract CFBundleIdentifier raw "$installed/Contents/Info.plist")"
+    [[ "$id" == *.dictate && "$id" != com.mostlyhandy.dictate ]] || exit 1
+    plutil -replace CFBundleIdentifier -string "$id" "$info"
+    plutil -insert DictatePersonalBuild -bool YES "$info"
+elif [[ "$mode" == --official ]]; then
+    artifacts=(.build/artifacts/*/Sparkle)
+    [[ ${#artifacts[@]} == 1 ]] || exit 1
+    sparkle="${artifacts[0]}"
+    public_key="${DICTATE_UPDATE_PUBLIC_KEY:?Missing Sparkle public key}"
+    [[ "$public_key" =~ ^[A-Za-z0-9+/]{43}=$ ]] || exit 1
+    plutil -insert SUPublicEDKey -string "$public_key" "$info"
+    /usr/libexec/PlistBuddy -c "Merge scripts/Updates.plist" "$info"
+    cp "$sparkle/LICENSE" "$resources/Sparkle-LICENSE"
+    framework="$app/Contents/Frameworks/Sparkle.framework"
+    ditto "$bin_dir/Sparkle.framework" "$framework"
+    for component in XPCServices/Downloader.xpc XPCServices/Installer.xpc Autoupdate Updater.app; do
+        codesign "${sign[@]}" "$framework/Versions/Current/$component"
+    done
+    codesign "${sign[@]}" "$framework"
+fi
+codesign "${sign[@]}" --entitlements scripts/Dictate.entitlements "$app"
 codesign --verify --deep --strict "$app"
-if [[ ${1:-} == --stage ]]; then
-    echo "Verified $app"
-    exit 0
+if [[ "$mode" == --official || "$mode" == --personal ]]; then
+    codesign --verify -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app"
 fi
-if [[ -d "$HOME/Applications/Dictate.app" ]] && { [[ "$identity" == "-" ]] || ! /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$HOME/Applications/Dictate.app/Contents/Info.plist" | grep -qxF com.mostlyhandy.dictate; }; then
-    echo "Staged only. Refusing to overwrite an existing installation with an ad hoc or differently identified build." >&2
-    exit 1
+# Never overlay an old app with a different build's resources or helper tools.
+if [[ "$mode" == --personal || ( "$mode" == --install && -e "$installed" ) ]]; then
+    requirement="$(codesign -dr - "$installed" 2>&1 | sed -n 's/^designated => //p')"
+    [[ "$identity" != "-" && -n "$requirement" ]] && codesign --verify -R="$requirement" "$app" || {
+        echo "Refusing to replace a different installation." >&2; exit 1;
+    }
+    if [[ "$mode" == --install ]] && plutil -extract SUFeedURL raw "$installed/Contents/Info.plist" >/dev/null 2>&1; then
+        echo "Refusing to replace an updater-managed installation." >&2; exit 1
+    fi
 fi
-mkdir -p "$HOME/Applications"
-ditto "$app" "$HOME/Applications/Dictate.app"
-echo "Installed $HOME/Applications/Dictate.app"
+if [[ "$mode" == --install ]]; then
+    mkdir -p "$HOME/Applications"
+    destination="$installed"
+else
+    destination="$PWD/build/Dictate.app"
+fi
+if [[ -e "$destination" ]]; then mv "$destination" "$stage/previous.app"; fi
+mv "$app" "$destination" || { mv "$stage/previous.app" "$destination"; exit 1; }
+if [[ "$mode" != --install ]]; then rm -rf "$stage/previous.app"; fi
+rmdir "$stage" 2>/dev/null || true
+echo "Verified $destination"

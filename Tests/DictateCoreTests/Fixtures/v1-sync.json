@@ -1,0 +1,149 @@
+{
+  "sync" : {
+    "_0" : {
+      "records" : {
+        "3avTilXrrFg\/YX8p7Zu1J5ybQHilNGpg+yN9fPNspdw=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "wording" : {
+              "_0" : "Agent",
+              "_1" : "Clean"
+            }
+          }
+        },
+        "B79zQ+TfJt\/C\/nYWcWtlg9QPNeNIEJFSVYD4+GIAdGM=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "wording" : {
+              "_0" : "Message",
+              "_1" : "Clean"
+            }
+          }
+        },
+        "DdaYM40kazBE83OSXUyUgXBIPwRUu4WfM4FTyj31nxE=" : {
+          "clock" : {
+            "11111111-2222-3333-4444-555555555555" : 1
+          },
+          "value" : {
+            "term" : {
+              "_0" : "Earlier"
+            }
+          }
+        },
+        "FiYqHVLg\/WJicKYOpB6s2V7xXKit2Jt7c5byNzrDTjA=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "tone" : {
+              "_0" : "Agent",
+              "_1" : "As Said"
+            }
+          }
+        },
+        "Jsr7lAA6ZUgn9SBHqTaMCCHwH0USgopo971LROagr88=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "targets" : {
+              "_0" : [
+                {
+                  "id" : "ADF4DA1B-11C4-4B30-AE8D-EF940D0A6D98",
+                  "match" : "Slack",
+                  "style" : "Message"
+                },
+                {
+                  "id" : "A6E183B6-AC0B-44A8-AA4F-F642A017AA5A",
+                  "match" : "Signal",
+                  "style" : "Message"
+                },
+                {
+                  "id" : "F1C5EA2B-AFFB-4FBE-B70C-419F6991D919",
+                  "match" : "Messages",
+                  "style" : "Message"
+                },
+                {
+                  "id" : "BF5A02BD-72D5-4434-B6C6-836EE4B482CB",
+                  "match" : "Mail",
+                  "style" : "Email"
+                }
+              ]
+            }
+          }
+        },
+        "M8VsuAKCaTMg6mWMm4xCN6QfzD1bnUqnvzmr6XvnrT4=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "wording" : {
+              "_0" : "Email",
+              "_1" : "Clean"
+            }
+          }
+        },
+        "O+f3GyGvnvFpxLV+yi2rL2eYQpB\/QpUkFHB0Ic04sfI=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "instructions" : {
+              "_0" : "Agent",
+              "_1" : ""
+            }
+          }
+        },
+        "d\/86oYrJhV4RnKYQBVXsrGZeqG9CUedHn21MAOGHnnA=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "tone" : {
+              "_0" : "Email",
+              "_1" : "As Said"
+            }
+          }
+        },
+        "lP6KTFUp8N9qjKDF8RN+5xTb09pFfKEeJlKDie5gCxM=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "instructions" : {
+              "_0" : "Email",
+              "_1" : "This is an email. Use full sentences and paragraphs with complete punctuation. Keep a greeting or sign-off the speaker says, each on its own line, but never add one. Keep the speaker’s voice; don't make it stiff or formal."
+            }
+          }
+        },
+        "qPGJfykvZOB+4JKFQmQFuVWvqmvQDMGl8V03ghVejiQ=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "instructions" : {
+              "_0" : "Message",
+              "_1" : "This is a chat message to people (Slack, Signal, Messages). Keep it conversational, in the speaker’s own voice. Plain sentences and short paragraphs; no headings, and no numbered list unless the speaker announces items. A one-sentence message gets no trailing period. Don't add a greeting or sign-off the speaker didn’t include."
+            }
+          }
+        },
+        "xnlprKuEIhBFDHnETYD1FRdxBKrlHR9zEzcMOdffVPk=" : {
+          "clock" : {
+
+          },
+          "value" : {
+            "tone" : {
+              "_0" : "Message",
+              "_1" : "As Said"
+            }
+          }
+        }
+      },
+      "version" : 1
+    }
+  }
+}

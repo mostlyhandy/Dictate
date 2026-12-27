@@ -61,6 +61,7 @@ private struct GeneralPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             ReadingSection(model: model)
+            SoftwareSection()
             Section("Permissions") {
                 PermissionRow(title: "Microphone", granted: model.permissions.microphone == .granted) {
                     model.requestMicrophone()

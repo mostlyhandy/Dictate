@@ -48,6 +48,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         hud = RecordingHUDController(model: model)
         model.start()
+        #if OfficialUpdates
+        Updates.shared.start(model)
+        #endif
         hud?.start()
     }
     func applicationWillTerminate(_ notification: Notification) {

@@ -27,19 +27,25 @@ let package = Package(
         .library(name: "DictateCore", targets: ["DictateCore"]),
         .executable(name: "Dictate", targets: ["Dictate"]),
     ],
+    traits: [.trait(name: "OfficialUpdates")],
     dependencies: [
         .package(url: "https://github.com/FluidInference/FluidAudio",
                  revision: "0c0f113e8db4b862b19a99ce9fd7c9da73324f5f", traits: []),
     ],
     targets: [
+        .binaryTarget(name: "Sparkle",
+            url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-for-Swift-Package-Manager.zip",
+            checksum: "a2117a9371eae8058cee212525e16c0613b553ab068e66e70642e3b0a3ef9628"),
         // Bundle the originals directly. eval/ remains the single source of truth.
         .target(name: "DictateCore", dependencies: ["FluidAudio"], path: ".",
-                exclude: ["README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "docs", "scripts", "Tests", "Sources/Dictate", "build", "Scratch",
+                exclude: ["README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "docs", "scripts", "Tests", "Sources/Dictate", "build", "Scratch", "Worktrees", "CHANGELOG.md",
                           "eval/private", "eval/record.ts",
                           "eval/quality.json", "eval/quality.ts", "eval/long-quality.txt"],
                 sources: ["Sources/DictateCore"],
                 resources: [.copy("eval/cleanup-prompt.md"), .copy("eval/edit-prompt.md"), .copy("eval/vocabulary.txt")]),
-        .executableTarget(name: "Dictate", dependencies: ["DictateCore"]),
+        .executableTarget(name: "Dictate", dependencies: [
+            "DictateCore", .target(name: "Sparkle", condition: .when(traits: ["OfficialUpdates"])),
+        ], linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"], .when(traits: ["OfficialUpdates"]))]),
         .testTarget(name: "DictateCoreTests", dependencies: ["DictateCore"], exclude: ["Fixtures"],
                     swiftSettings: testingPluginSettings()),
     ]

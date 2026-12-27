@@ -84,6 +84,13 @@ struct DictateMenu: View {
         if !model.proposedRules.isEmpty || !model.suggestions.isEmpty {
             Text("New suggestions in Settings → Dictionary")
         }
+        Button("About Dictate Alpha") {
+            NSApp.activate()
+            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Dictate Alpha"])
+        }
+        #if OfficialUpdates
+        CheckForUpdates()
+        #endif
         SettingsLink { Text("Settings…") }.keyboardShortcut(",")
         Button("Quit Dictate") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }

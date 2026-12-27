@@ -14,3 +14,4 @@ Scratch/
 *.caf
 *.jsonl
 Dictate Profile*.json
+/Worktrees/

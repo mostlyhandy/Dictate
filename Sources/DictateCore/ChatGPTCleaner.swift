@@ -18,7 +18,7 @@ struct ChatGPTCredential: Codable {
 
 private enum ChatGPTKeychain {
     static var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "com.mostlyhandy.dictate.chatgpt", kSecAttrAccount as String: "session"] }
+        kSecAttrService as String: Installation.current.service + ".chatgpt", kSecAttrAccount as String: "session"] }
 
     static func read() throws -> ChatGPTCredential? {
         var query = query
