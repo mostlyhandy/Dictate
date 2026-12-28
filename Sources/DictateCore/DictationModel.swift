@@ -600,7 +600,7 @@ public final class DictationModel {
             self.targeting = nil
             if isEdit {
                 processing = Task {
-                    defer { processing = nil }
+                    defer { recording.cancel(); processing = nil }
                     do {
                         // Capture the target before ASR can yield long enough for the selection to move.
                         guard let selection = await pasteboard.copySelection(pid: pid, userInputCount: { self.monitor.userInputCount }) else {
@@ -617,7 +617,7 @@ public final class DictationModel {
                 return
             }
             processing = Task {
-                defer { processing = nil }
+                defer { recording.cancel(); processing = nil }
                 do {
                     let insertionTarget = await pasteboard.insertionTarget(pid: pid)
                     let context = await CursorContext.read(pid: pid)

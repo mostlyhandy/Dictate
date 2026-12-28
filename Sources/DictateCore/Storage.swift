@@ -58,7 +58,7 @@ public struct DictationResult: Codable, Identifiable, Sendable {
         }
         enum Legacy: String, CodingKey { case trimmedEcho }
         removedEcho = try values.decodeIfPresent(Bool.self, forKey: .removedEcho)
-            ?? decoder.container(keyedBy: Legacy.self).contains(.trimmedEcho)
+            ?? (decoder.container(keyedBy: Legacy.self).decodeIfPresent(String.self, forKey: .trimmedEcho) != nil)
     }
 }
 

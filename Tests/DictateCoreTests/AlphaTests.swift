@@ -83,10 +83,10 @@ import Testing
     _ = try mix.append([0.25, 0.25], at: 1 - 1.0 / 16_000)
     #expect(mix.finish() == [0.25, 0.75, 0.5])
     let block = [Float](repeating: 0.125, count: 3_200)
-    _ = try mix.append(block, at: 1)
-    let written = try mix.append(block, at: 1.2)
+    var written = [Float]()
+    for i in 0..<6 { written += try mix.append(block, at: 1 + Double(i) / 5) }
     #expect(throws: DictateError.self) { _ = try mix.append(block, at: 1) }
-    #expect(written + mix.finish() == block + block)
+    #expect(written + mix.finish() == Array(repeating: 0.125, count: 19_200))
 }
 
 @Test @MainActor func flushingTheTailNeverDuplicatesOrLosesSamples() async throws {
@@ -115,4 +115,19 @@ import Testing
     doc.assign([SpeakerTurn(id: "a", start: 0, end: 2), SpeakerTurn(id: "b", start: 1, end: 3)])
     #expect(doc.passages.first?.speaker == "Sam")
     #expect(doc.revisions.isEmpty)
+}
+
+@Test func catchingUpSourceKeepsContiguousBuffers() throws {
+    let leading = [Float](repeating: 0.25, count: 3_200)
+    let trailing = [Float](repeating: 0.5, count: 320)
+    for gap in [2_000, 6_400, 16_000] {
+        var mix = ConversationMix()
+        var output = try mix.append(leading, at: 1)
+        for frame in stride(from: -gap, to: 3_200, by: 320) {
+            output += try mix.append(Array(trailing.prefix(min(320, 3_200 - frame))),
+                                     at: 1 + Double(frame) / 16_000)
+        }
+        output += mix.finish()
+        #expect(output == Array(repeating: 0.5, count: gap) + Array(repeating: 0.75, count: 3_200))
+    }
 }
