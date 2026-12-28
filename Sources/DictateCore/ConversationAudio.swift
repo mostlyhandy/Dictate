@@ -75,10 +75,19 @@ struct ConversationMix {
         guard frame >= -16_000, frame <= Double(pending.count + 32_000) else {
             throw DictateError.message("Audio sources lost synchronization.")
         }
-        let start = Int(frame)
+        // The second source can start earlier even when its callback arrives later.
+        // Rebase while everything is buffered. Once flushed, never silently drop late audio.
+        if frame < 0 {
+            guard offset == 0 else {
+                throw DictateError.message("Audio arrived too late to mix. Review the saved recording.")
+            }
+            pending.insert(contentsOf: repeatElement(0, count: Int(-frame)), at: 0)
+            origin = seconds
+        }
+        let start = max(0, Int(frame))
         let count = start + samples.count
         if count > pending.count { pending += repeatElement(0, count: count - pending.count) }
-        for i in samples.indices where start + i >= 0 {
+        for i in samples.indices {
             pending[start + i] = min(1, max(-1, pending[start + i] + samples[i]))
         }
         let ready = max(0, pending.count - 4_800)

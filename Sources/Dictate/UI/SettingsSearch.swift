@@ -39,7 +39,7 @@ struct SettingsMatch: Identifiable {
         .init(.dictionary, "Dictionary", nil, "words names terms vocabulary spelling add remove"),
         .init(.learning, "T3 corrections", .learning, "suggestions learn spelling pronunciation agent edits"),
         .init(.learning, "Saved Agent rules", .saved, "remember learned writing preferences corrections"),
-        .init(.history, "History", nil, "dictations recent transcripts raw original copy clean again clear delete"),
+        .init(.history, "History", nil, "dictations recent transcripts raw original copy clean again clear delete save keep retention expire privacy automatic removal"),
         .init(.devices, "Personal sync", .sync, "tailscale host pair link macs disconnect revoke merge"),
         .init(.devices, "Profile backup", .backup, "import export restore dictionary"),
         .init(.updates, "Updates", nil, "software version build alpha check download install automatic sparkle"),

@@ -2,7 +2,7 @@
 
 Open **Conversations…** from the menu bar. Ask everyone before recording or sharing a transcript.
 
-**Using the 0.0.1 alpha download?** Choose Record to capture the microphone, then Stop and Transcribe. Use Show Audio to find the recording in Finder and Export Text to save a copy. Summarize asks before sending the transcript to ChatGPT. The editor, imports, speaker labels and additional recording options below are in the [source build](build.md).
+**Using the 0.0.1 alpha download?** Choose Record to capture the microphone, then Stop and Transcribe. Use Show Audio to find the recording in Finder and Export Text to save a copy. Summarize asks before sending the transcript to ChatGPT. The editor, imports, speaker labels and additional recording options below are in 0.0.2.
 
 ## Record or import
 
@@ -10,7 +10,7 @@ Choose **Record…**, pick a microphone and start recording. **Include system au
 
 Watch the level and timer. Pause omits audio until you resume. A bookmark marks the current position. The live draft shows recent speech and can skip or split words. **Stop** runs a fresh local English transcription of the saved recording. Closing the window or choosing **Stop Recording Conversation** in the menu also stops recording. Fn dictation and reading pause during capture.
 
-**Import…** copies the audio from a local audio or video file supported by macOS. The original stays in place. You can browse and edit other conversations during processing. If transcription is interrupted, select the recording and choose **Transcribe on This Mac**. Check the audio after an interruption. Dictate never restarts recording on its own.
+**Import…** copies the audio from a local audio or video file supported by macOS. The original stays in place. You can browse and edit other conversations during processing. If transcription is interrupted, select the recording and choose **Transcribe on This Mac**. If one source falls too far behind to mix, Dictate stops and keeps the audio recorded so far. Check the audio after an interruption. Dictate never restarts recording on its own.
 
 ## Review and correct
 
