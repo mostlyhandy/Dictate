@@ -42,6 +42,6 @@ The download is signed and notarized. Choose **Check for Updates…** in the men
 
 I work on Dictate in my spare time. Feedback is welcome, but I can’t promise support or a release schedule.
 
-[Report a bug](https://github.com/mostlyhandy/Dictate/issues) with a made-up example. Leave out transcripts, recordings, logs, and pairing links. [Report security concerns privately](https://github.com/mostlyhandy/.github/blob/main/SECURITY.md).
+[Report a bug](https://github.com/mostlyhandy/Dictate/issues) with a made-up example. Leave out transcripts, recordings, profiles, logs, and pairing links. [Report security concerns privately](https://github.com/mostlyhandy/.github/blob/main/SECURITY.md).
 
 [Ideas](https://github.com/orgs/mostlyhandy/discussions/categories/ideas) · [Questions](https://github.com/orgs/mostlyhandy/discussions/categories/q-a) · [Contributing](https://github.com/mostlyhandy/.github/blob/main/CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

@@ -26,7 +26,7 @@ The source build has a search field in the sidebar. Press **⌘F**, type a setti
 | ChatGPT account and cleanup | General | Cleanup |
 | Reading voice and speed | General → Reading | Reading |
 | Learn from T3 corrections | Dictionary | Learning |
-| Automatic updates | General → Software | Local builds have no updater. Rebuild to update. |
+| Automatic updates | General → Software | The Updates pane shows the version. Rebuild from source to update. |
 
 <img src="images/reading-source.png" width="720" alt="Reading settings in the source build with sidebar search, voice previews, speed, and optional reply reading">
 
