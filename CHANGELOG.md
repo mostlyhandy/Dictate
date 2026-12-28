@@ -1,5 +1,15 @@
 # Dictate changelog
 
+## 0.0.3
+
+**Alpha.** The first dictation after an update should be faster. Dictate can now transcribe while your Mac prepares the speech model for the Neural Engine. This briefly uses more memory. A new install still needs to download the model.
+
+In Conversations, Dictate checks permission before you record system audio. If you prefer to record just your microphone, leave **Include system audio** off.
+
+If **Start Recording** stays dimmed after you allow system audio, click **Cancel**, choose **Quit Dictate** from the menu bar, then reopen Dictate and try again.
+
+Finish recordings and save edits before updating. If the update pauses, finish your work and choose **Check for Updates…** again.
+
 ## 0.0.2
 
 **Alpha.** This update adds searchable settings, a conversation editor and more control over what Dictate keeps.
