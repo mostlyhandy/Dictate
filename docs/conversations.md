@@ -2,13 +2,15 @@
 
 Open **Conversations…** from the menu bar. Ask everyone before recording or sharing a transcript.
 
-**Using the 0.0.1 alpha download?** Choose Record to capture the microphone, then Stop and Transcribe. Use Show Audio to find the recording in Finder and Export Text to save a copy. Summarize asks before sending the transcript to ChatGPT. The editor, imports, speaker labels and additional recording options below are in 0.0.2.
+**Using the 0.0.1 alpha download?** Choose Record to capture the microphone, then Stop and Transcribe. Use Show Audio to find the recording in Finder and Export Text to save a copy. Summarize asks before sending the transcript to ChatGPT. The editor, imports, speaker labels and additional recording options below are in 0.0.2 and later.
 
 ## Record or import
 
 Choose **Record…**, pick a microphone and start recording. **Include system audio** starts off for every recording. Turning it on records audio from other apps, including calls and notifications. macOS may ask for Screen & System Audio Recording permission. Dictate requests only audio outputs from ScreenCaptureKit and saves a single mixed audio track. Headphones help avoid echo.
 
-In the source build, choose **Allow System Audio…** if it appears. Enable Dictate under **System Settings → Privacy & Security → Screen & System Audio Recording**. If **Start Recording** stays dimmed after you grant access, click **Cancel**, choose **Quit Dictate** from the menu bar and reopen the app. Return to **Record…** and select **Include system audio** again. Granting access never starts a recording. To continue without it, turn off **Include system audio**.
+In 0.0.3 and later, choose **Allow System Audio…** if it appears. Enable Dictate under **System Settings → Privacy & Security → Screen & System Audio Recording**. Granting access never starts a recording. To continue with just your microphone, turn off **Include system audio**.
+
+If Dictate is missing from that list or **Start Recording** stays dimmed, finish any other permission prompts. Click **Cancel**, choose **Quit Dictate** from the menu bar and reopen the app. Return to **Record…**, select **Include system audio** and choose **Allow System Audio…** if it appears.
 
 In 0.0.2, the first attempt can stop while macOS asks for permission. Quit and reopen Dictate after granting access, then start a new recording. Check that the timer advances.
 

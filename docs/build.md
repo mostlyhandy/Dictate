@@ -18,9 +18,9 @@ Local builds share the official download’s data folder and Keychain services. 
 
 ## Which settings do I have?
 
-Version 0.0.2 and the source build have a search field in the sidebar. Press **⌘F**, type a setting such as “speed,” and press Return to go there.
+In 0.0.2 and later, look for a search field in the sidebar. Press **⌘F**, type a setting such as “speed,” and press Return to go there.
 
-| Setting | 0.0.1 alpha | 0.0.2 alpha and current source |
+| Setting | 0.0.1 alpha | 0.0.2 and later |
 | --- | --- | --- |
 | Microphone and Accessibility | General → Permissions | General |
 | ChatGPT account and cleanup | General | Cleanup |
