@@ -350,10 +350,10 @@ public final class DictationModel {
         }
     }
 
-    public func recordConversation() {
+    public func recordConversation(device: String? = nil, system: Bool = false) {
         guard canRecordConversation else { return }
         monitor.reset()
-        conversations?.record()
+        conversations?.record(device: device, system: system)
     }
 
     // MARK: Reading

@@ -19,7 +19,7 @@ private func syntheticRecording(in folder: URL, seconds: Int = 1, level: Float =
 private struct SummaryFixture: TranscriptCleaner {
     func clean(prompt: String, onText: @escaping @Sendable () -> Void) async throws -> CleanerReply {
         #expect(prompt.contains("[00:00] We will meet on Monday."))
-        return CleanerReply(text: "Meet Monday.")
+        return CleanerReply(text: #"[{"category":"Decisions","line":1,"text":"Meet Monday."}]"#)
     }
 }
 
@@ -35,18 +35,19 @@ private struct SummaryFixture: TranscriptCleaner {
     #expect(!FileManager.default.fileExists(atPath: item.transcriptFile.path))
     let recovered = try #require(Conversation.load(from: directory).first)
     #expect(recovered.id == item.id)
-    let text = try await recovered.transcribe { samples in
+    let lines = try await recovered.transcribe { samples in
         #expect(samples.count <= 24 * AudioSegmenter.sampleRate)
-        return "We will meet on Monday."
+        return .init(text: "We will meet on Monday.", milliseconds: 0, tokens: [])
     }
+    let text = ConversationDocument(passages: lines).transcript
     #expect(text == "[00:00] We will meet on Monday.\n\n[00:24] We will meet on Monday.\n\n[00:48] We will meet on Monday.")
     #expect(try String(contentsOf: item.transcriptFile, encoding: .utf8) == text)
     #expect(!FileManager.default.fileExists(atPath: item.summaryFile.path))
-    let summary = try await recovered.summarize(text, using: SummaryFixture())
-    #expect(summary == "Meet Monday.")
-    #expect(try String(contentsOf: item.summaryFile, encoding: .utf8) == summary)
+    let notes = try await ConversationNote.request(lines, using: SummaryFixture())
+    #expect(notes.first?.text == "Meet Monday.")
+    #expect(notes.first?.source == lines[0].id)
     await #expect(throws: (any Error).self) {
-        _ = try await recovered.transcribe { _ in "Changed" }
+        _ = try await recovered.transcribe { _ in .init(text: "Changed", milliseconds: 0, tokens: []) }
     }
     #expect(try String(contentsOf: item.transcriptFile, encoding: .utf8) == text)
     #expect(try Data(contentsOf: item.audio) == before)
@@ -60,7 +61,7 @@ private struct SummaryFixture: TranscriptCleaner {
     await #expect(throws: DictateError.self) {
         _ = try await item.transcribe { _ in
             Issue.record("Digital silence reached the speech model")
-            return "Unexpected"
+            return .init(text: "Unexpected", milliseconds: 0, tokens: [])
         }
     }
     #expect(try Conversation.load(from: directory).map(\.id) == [item.id])
@@ -120,4 +121,167 @@ private struct CancelledSummary: TranscriptCleaner {
     #expect(library.error == "Stopped waiting. The transcript may already have been sent.")
     #expect(library.transcript == "Consider the deadline.")
     #expect(!FileManager.default.fileExists(atPath: item.summaryFile.path))
+}
+
+@Test @MainActor func conversationEditingKeepsOriginalAndReopensWithHistory() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = Conversations(directory: root, transcriber: ParakeetTranscriber())
+    library.load()
+    let item = try syntheticRecording(in: root.appending(path: "Conversations"), seconds: 4)
+    let original = "[00:00] Let's go on Friday.\n\n[00:02] Did you ask?"
+    try Data(original.utf8).write(to: item.transcriptFile)
+    library.load()
+    let lines = try #require(library.selected?.document.passages)
+    #expect(lines.count == 2)
+    library.rename(item.id, to: "Planning")
+    library.favorite(item.id)
+    library.bookmark(item.id, at: 2)
+    library.localNotes()
+    library.edit(item.id, passage: lines[0].id, text: "Go Saturday.", speaker: "Sam", all: false)
+    #expect(library.error == nil)
+    library.load()
+    let saved = try #require(library.selected)
+    #expect(saved.title == "Planning")
+    #expect(saved.matches("sam") && saved.matches("SATURDAY") && saved.matches("plann"))
+    #expect(saved.document.favorite && saved.document.bookmarks == [2])
+    #expect(saved.document.notes.count == 2)
+    #expect(saved.document.stale)
+    for format in ConversationExport.allCases {
+        let output = String(decoding: try saved.export(format), as: UTF8.self)
+        #expect(output.contains("Go Saturday."))
+        #expect(!output.contains("Friday"))
+        if format == .srt { #expect(output.hasPrefix("1\n00:00:00,000 --> 00:00:02,000")) }
+        if format == .vtt { #expect(output.hasPrefix("WEBVTT\n\n00:00:00.000 --> 00:00:02.000")) }
+    }
+    library.undo(item.id, through: try #require(saved.document.revisions.first?.id))
+    library.load()
+    #expect(library.transcript == original)
+    #expect(library.selected?.document.stale == false)
+    #expect(try String(contentsOf: item.transcriptFile, encoding: .utf8) == original)
+}
+
+@Test func conversationMixAlignsSourcesAcrossPause() throws {
+    var mixer = ConversationMix()
+    let a = [Float](repeating: 0.3, count: 8_000)
+    let b = [Float](repeating: 0.4, count: 4_000)
+    var output = try mixer.append(a, at: 1)
+    output += try mixer.append(b, at: 1.25)
+    output += mixer.finish()
+    #expect(output.count == 8_000)
+    #expect(output[0] == 0.3)
+    #expect(abs(output[4_001] - 0.7) < 0.001)
+    _ = try mixer.append(b, at: 100)
+    #expect(mixer.finish() == b)
+    #expect(throws: DictateError.self) { _ = try mixer.append(a, at: .infinity) }
+}
+
+@Test func conversationImportAndWaveformAreNonDestructive() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let source = try syntheticRecording(in: root, seconds: 3)
+    let before = try Data(contentsOf: source.audio)
+    let id = UUID()
+    let copy = Conversation(id: id, date: Date(), audio: root.appending(path: id.uuidString + ".caf"))
+    try await copy.importMedia(source.audio)
+    #expect(try AVAudioFile(forReading: copy.audio).length == 48_000)
+    let peaks = try await copy.waveform()
+    #expect(peaks.count == 240 && peaks.allSatisfy { $0 > 0 })
+    #expect(try Data(contentsOf: source.audio) == before)
+    let other = root.appending(path: "bad.mov")
+    try Data("invalid".utf8).write(to: other)
+    await #expect(throws: (any Error).self) { try await copy.importMedia(other) }
+    #expect(try AVAudioFile(forReading: copy.audio).length == 48_000)
+}
+
+@Test @MainActor func conversationNotesFollowRecordingWhenSelectionChanges() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = Conversations(directory: root, transcriber: ParakeetTranscriber())
+    library.load()
+    let first = try syntheticRecording(in: root.appending(path: "Conversations"))
+    let second = try syntheticRecording(in: root.appending(path: "Conversations"))
+    try Data("[00:00] We will meet on Monday.".utf8).write(to: first.transcriptFile)
+    library.load()
+    library.select(first)
+    library.summarize(using: SummaryFixture())
+    library.select(second)
+    while library.busy { await Task.yield() }
+    #expect(library.selected?.id == second.id && library.selected?.document.notes.isEmpty == true)
+    library.load()
+    library.select(first)
+    #expect(library.selected?.document.notes.first?.text == "Meet Monday.")
+    #expect(library.selected?.document.notes.first?.source == library.selected?.document.passages.first?.id)
+}
+
+@Test func conversationDiarizationAndUndo() throws {
+    var doc = ConversationDocument(passages: Passage.legacy("[00:00] One\n[00:03] Two\n[00:05] Three", duration: 7))
+    doc.assign([SpeakerTurn(id: "a", start: 0, end: 3.1), SpeakerTurn(id: "b", start: 3, end: 4.8),
+                SpeakerTurn(id: "a", start: 5, end: 7)])
+    #expect(doc.passages.map(\.speaker) == ["Speaker 1", "Speaker 2", "Speaker 1"])
+    doc.undo(through: try #require(doc.revisions.first?.id))
+    #expect(doc.speakers.isEmpty)
+}
+
+@Test @MainActor func conversationDamagedMetadataIsNeverOverwritten() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = Conversations(directory: root, transcriber: ParakeetTranscriber())
+    library.load()
+    let item = try syntheticRecording(in: root.appending(path: "Conversations"))
+    let bytes = Data("unexpected version".utf8)
+    try bytes.write(to: item.documentFile)
+    library.load()
+    #expect(library.selected?.problem != nil)
+    library.rename(item.id, to: "New")
+    #expect(library.error != nil)
+    #expect(try Data(contentsOf: item.documentFile) == bytes)
+}
+
+@Test @MainActor func conversationCaptureWritesOnlyUnpausedSamples() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let source = try syntheticRecording(in: root, seconds: 3)
+    let asset = AVURLAsset(url: source.audio)
+    let tracks = try await asset.loadTracks(withMediaType: .audio)
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: try #require(tracks.first), outputSettings: Conversation.format)
+    reader.add(output)
+    try #require(reader.startReading())
+    defer { reader.cancelReading() }
+    let sample = try #require(output.copyNextSampleBuffer())
+    let url = root.appending(path: "result.caf")
+    let capture = try ConversationCapture(audio: url)
+    func deliver() { capture.receive(sample, mixed: false, microphone: true) }
+    deliver()
+    let first = capture.snapshot()
+    #expect(first.time > 0 && first.level > 0 && first.fault == nil)
+    capture.pause(true)
+    deliver()
+    #expect(capture.snapshot().time == first.time)
+    capture.pause(false)
+    deliver()
+    capture.stop()
+    deliver()
+    #expect(capture.snapshot().time == first.time * 2)
+    #expect(try AVAudioFile(forReading: url).length == Int64(sample.numSamples * 2))
+}
+
+@Test func conversationExportsProtectLibraryAndValidateSources() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let folder = root.appending(path: "Conversations")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    var item = try syntheticRecording(in: folder)
+    item.document.passages = [Passage(start: 0, end: 1, text: "We agreed.")]
+    let outside = root.appending(path: "share.txt")
+    try item.writeExport(.txt, to: outside)
+    #expect(try String(contentsOf: outside, encoding: .utf8).contains("We agreed."))
+    #expect(throws: (any Error).self) { try item.writeExport(.txt, to: item.audio) }
+    #expect(try AVAudioFile(forReading: item.audio).length == 16_000)
+    #expect(throws: DictateError.self) {
+        _ = try ConversationNote.parse(#"[{"category":"Takeaways","line":2,"text":"Unsupported"}]"#, lines: item.document.passages)
+    }
 }

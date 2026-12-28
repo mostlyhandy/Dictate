@@ -5,7 +5,7 @@ import os
 public actor ParakeetTranscriber {
     private static let timing = Logger(subsystem: "com.mostlyhandy.dictate", category: "Recognition")
     private var loading: Task<AsrManager, any Error>?
-    private var inference: Task<(text: String, milliseconds: Double), any Error>?
+    private var inference: Task<RecognitionResult, any Error>?
     private var lastActivity = ContinuousClock.now
     public init() {}
 
@@ -42,6 +42,17 @@ public actor ParakeetTranscriber {
         catch { loading = nil; throw error }
     }
     public func transcribe(_ samples: [Float]) async throws -> (text: String, milliseconds: Double) {
+        let result = try await recognize(samples)
+        return (result.text, result.milliseconds)
+    }
+
+    struct RecognitionResult: Sendable {
+        let text: String
+        let milliseconds: Double
+        let tokens: [TokenTiming]
+    }
+
+    func recognize(_ samples: [Float]) async throws -> RecognitionResult {
         // Core ML awaits can reenter this actor. Explicitly serialize inference, including warmups.
         let previous = inference
         let queued = ContinuousClock.now
@@ -60,13 +71,14 @@ public actor ParakeetTranscriber {
             try await task.value
         } onCancel: { task.cancel() }
     }
-    private func performTranscription(_ samples: [Float]) async throws -> (text: String, milliseconds: Double) {
+    private func performTranscription(_ samples: [Float]) async throws -> RecognitionResult {
         defer { lastActivity = .now }
         let manager = try await manager()
         let start = ContinuousClock.now
         var state = try TdtDecoderState()
         let result = try await manager.transcribe(samples, decoderState: &state, language: .english)
-        return (result.text.trimmingCharacters(in: .whitespacesAndNewlines), elapsedMs(since: start))
+        return RecognitionResult(text: result.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                                 milliseconds: elapsedMs(since: start), tokens: result.tokenTimings ?? [])
     }
     public func loadFile(_ url: URL) throws -> [Float] {
         try AudioConverter().resampleAudioFile(url)
