@@ -44,7 +44,8 @@ struct DictateApp: App {
                 Text("Dictate could not start. Check the menu for details.").padding()
             }
         }
-        .defaultSize(width: 770, height: 520)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 990, height: 680)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
     }
