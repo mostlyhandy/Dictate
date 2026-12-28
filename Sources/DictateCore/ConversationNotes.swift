@@ -20,7 +20,19 @@ public struct ConversationNote: Codable, Sendable, Identifiable {
             guard groups[index].count < 4 else { continue }
             groups[index].append(.init(category: categories[index], text: line.label, source: line.id))
         }
-        return groups.flatMap { $0 }
+        return unique(groups.flatMap { $0 }, in: lines)
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .trimmingCharacters(in: .punctuationCharacters)
+            .replacingOccurrences(of: ", ", with: " ")
+    }
+
+    private static func unique(_ notes: [ConversationNote], in lines: [Passage]) -> [ConversationNote] {
+        let speakers = Dictionary(uniqueKeysWithValues: lines.map { ($0.id, $0.speaker) })
+        var seen = Set<[String]>()
+        return notes.filter { seen.insert([$0.category, speakers[$0.source] ?? "", normalized($0.text)]).inserted }
     }
 
     static let categories = ["Decisions", "Action items", "Questions", "Takeaways"]
@@ -70,7 +82,7 @@ public struct ConversationNote: Codable, Sendable, Identifiable {
             notes += try parse(response.content.jsonString, lines: batch)
             start = end
         }
-        return notes
+        return unique(notes, in: lines)
     }
 
     static func parse(_ response: String, lines: [Passage]) throws -> [ConversationNote] {
@@ -80,7 +92,18 @@ public struct ConversationNote: Codable, Sendable, Identifiable {
                   $0.line > 0 && $0.line <= lines.count && categories.contains($0.category)
                       && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
               }) else { throw DictateError.message("The model returned invalid notes or sources. Your previous notes are unchanged.") }
-        return points.map { .init(category: $0.category, text: $0.text, source: lines[$0.line - 1].id) }
+        // A model may attach an adjacent line to an exact quote. Prefer a matching
+        // passage, choosing the nearest occurrence when the same words repeat.
+        var quotes: [String: [Int]] = [:]
+        for (index, line) in lines.enumerated() {
+            quotes[normalized(line.text), default: []].append(index)
+            if !line.speaker.isEmpty { quotes[normalized(line.label), default: []].append(index) }
+        }
+        return unique(points.map { point in
+            let cited = point.line - 1
+            let source = quotes[normalized(point.text)]?.min { abs($0 - cited) < abs($1 - cited) } ?? cited
+            return ConversationNote(category: point.category, text: point.text, source: lines[source].id)
+        }, in: lines)
     }
 }
 

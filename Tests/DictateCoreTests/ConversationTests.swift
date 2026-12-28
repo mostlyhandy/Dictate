@@ -285,3 +285,19 @@ private struct CancelledSummary: TranscriptCleaner {
         _ = try ConversationNote.parse(#"[{"category":"Takeaways","line":2,"text":"Unsupported"}]"#, lines: item.document.passages)
     }
 }
+
+@Test func conversationNotesRepairAdjacentQuoteAndRemoveRepeats() throws {
+    let lines = [
+        Passage(start: 0, end: 2, text: "If it rains, use the gym."),
+        Passage(start: 2, end: 4, text: "I will contact the office."),
+        Passage(start: 4, end: 6, text: "If it rains use the gym.")
+    ]
+    let response = """
+    [{"category":"Takeaways","line":1,"text":"If it rains, use the gym."},
+     {"category":"Action items","line":3,"text":"I will contact the office."},
+     {"category":"Takeaways","line":3,"text":"If it rains use the gym."}]
+    """
+    let notes = try ConversationNote.parse(response, lines: lines)
+    #expect(notes.map(\.source) == [lines[0].id, lines[1].id])
+    #expect(ConversationNote.local(lines).count == 2)
+}
