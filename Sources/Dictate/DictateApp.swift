@@ -22,11 +22,21 @@ struct DictateApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     var body: some Scene {
         MenuBarExtra {
-            DictateMenu(model: delegate.model)
+            DictateMenu(model: delegate.model, navigation: delegate.settingsNavigation)
         } label: {
             MenuBarLabel(model: delegate.model)
         }
-        Settings { DictateSettingsView(model: delegate.model) }
+        // The Settings scene forces a preferences toolbar over the split view's scrolling content.
+        Window("Settings", id: "settings") {
+            DictateSettingsView(model: delegate.model, navigation: delegate.settingsNavigation)
+        }
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 820, height: 600)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commands {
+            CommandGroup(replacing: .appSettings) { OpenSettingsButton() }
+        }
         Window("Conversations", id: "conversations") {
             if let library = delegate.model.conversations {
                 ConversationsView(model: delegate.model, library: library)
@@ -43,6 +53,7 @@ struct DictateApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = DictationModel()
+    let settingsNavigation = SettingsNavigation()
     private var hud: RecordingHUDController?
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)

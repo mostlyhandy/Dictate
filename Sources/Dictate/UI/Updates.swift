@@ -55,22 +55,31 @@ struct SoftwareSection: View {
     #endif
 
     var body: some View {
-        Section("Software") {
+        Section {
             let info = Bundle.main.infoDictionary
             let version = info?["CFBundleShortVersionString"] as? String ?? "Development"
             let build = info?["CFBundleVersion"] as? String ?? "local"
-            LabeledContent("Dictate Alpha", value: "\(version) (\(build))")
+            HStack {
+                SettingsSummary(title: "Dictate Alpha", subtitle: "\(version) (\(build))")
+                #if OfficialUpdates
+                Spacer()
+                CheckForUpdates()
+                #endif
+            }
+        } footer: {
             #if OfficialUpdates
             Text("Checks contact GitHub, which sees your network address. Dictate sends no transcripts, profile or system report.")
-                .font(.caption).foregroundStyle(.secondary)
-            CheckForUpdates()
+            #else
+            Text("This local build doesn’t check for updates. Rebuild from source to update.")
+            #endif
+        }
+        #if OfficialUpdates
+        Section("Automatic Updates") {
             Toggle("Automatically check for alpha updates", isOn: Binding(
                 get: { updates.checks }, set: updates.setChecks))
             Toggle("Automatically download and install updates", isOn: Binding(
                 get: { updates.installs }, set: updates.setInstalls)).disabled(!updates.checks)
-            #else
-            Text("Local build. Rebuild from source to update.").font(.caption).foregroundStyle(.secondary)
-            #endif
         }
+        #endif
     }
 }

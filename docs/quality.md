@@ -6,9 +6,9 @@ Agent cleanup checks for changed instructions, conditions, qualifications, known
 
 ## Learning from T3 corrections
 
-Turn on **Settings → Dictionary → Learn from T3 corrections**. After dictating into T3 using Agent style, edit the draft and press Return to send. Dictate looks for a matching passage in your latest visible message through local Accessibility. This works independently of where the T3 thread runs. Sending by mouse, a slow render, switching windows or rewriting several parts of a message can prevent a match.
+Turn on **Settings → Learning → Learn from T3 corrections**. After dictating into T3 using Agent style, edit the draft and press Return to send. Dictate looks for a matching passage in your latest visible message through local Accessibility. This works independently of where the T3 thread runs. Sending by mouse, a slow render, switching windows or rewriting several parts of a message can prevent a match.
 
-The same edit in two distinct messages during a session can produce a suggestion. The menu and the Dictionary badge indicate pending suggestions. Review the scope before choosing **Remember**.
+The same edit in two distinct messages during a session can produce a suggestion. The menu and the Learning badge indicate pending suggestions. Review the scope before choosing **Remember**.
 
 - **Add** saves a spelling as a dictionary word for cleanup. A spelling correction can qualify even if cleanup introduced the error.
 - **Remember** on a pronunciation stores a short recognition error and its corrected name. The error must also appear in the raw transcript. For example, changing “Luminor” to “Luminar” in two photography requests can teach that correction for photography. Rules can also cover development, browser terms or all Agent dictations. A matched rule takes priority over conflicting dictionary hints for that request without editing the dictionary. Corrections apply at word boundaries. Dictate keeps the original transcript and does not retrain the speech model.
@@ -16,7 +16,7 @@ The same edit in two distinct messages during a session can produce a suggestion
 
 Dictate considers up to twelve recent pastes from the last thirty minutes. Name suggestions require at least seven words and a capitalized correction. Writing suggestions require at least five words. Sent messages and pending examples stay in memory. **Dismiss** hides a suggestion for the session. Turning learning off, clearing History or quitting discards the pending evidence. Existing dictation History is separate.
 
-Approved rules live in `personalization.json` on this Mac. They stay active until you choose **Remove** under Saved Agent rules. With optional [device sync](devices.md), saved rules and terms also apply on your paired Macs. Cleanup requests include applicable corrected words, your dictionary and approved writing instructions. Pending evidence is never sent for learning.
+Approved rules live in `personalization.json` on this Mac. They stay active until you choose **Remove** under Saved Agent Rules. With optional [device sync](devices.md), saved rules and terms also apply on your paired Macs. Cleanup requests include applicable corrected words, your dictionary and approved writing instructions. Pending evidence is never sent for learning.
 
 ## Timing
 
