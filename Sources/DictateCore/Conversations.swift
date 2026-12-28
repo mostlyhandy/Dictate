@@ -134,8 +134,15 @@ public final class Conversations {
         }
     }
 
-    func record(device: String? = nil, system: Bool = false) {
+    func record(device: String? = nil, system: Bool = false,
+                hasSystemAccess: () -> Bool = { Permissions.systemAudioAllowed }) {
         guard !busy else { return }
+        // Authorization can be revoked while setup is open. Never create an
+        // empty entry or silently switch to microphone-only recording.
+        guard !system || hasSystemAccess() else {
+            error = ConversationCapture.permissionMessage
+            return
+        }
         let item = newItem()
         do {
             let capture = try ConversationCapture(audio: item.audio)
@@ -165,7 +172,7 @@ public final class Conversations {
                 } catch {
                     guard recording == item.id else { return }
                     stop(transcribe: false)
-                    self.error = error.localizedDescription
+                    self.error = ConversationCapture.failureMessage(error)
                 }
             }
         } catch { self.error = error.localizedDescription }

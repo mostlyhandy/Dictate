@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import DictateCore
 import SwiftUI
@@ -148,6 +149,8 @@ private struct RecordingSetup: View {
     @Environment(\.dismiss) private var dismiss
     private var microphone = SwiftUI.State(initialValue: "")
     private var system = SwiftUI.State(initialValue: false)
+    private var allowed = SwiftUI.State(initialValue: false)
+    private var requested = SwiftUI.State(initialValue: false)
     private let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external],
                                                            mediaType: .audio, position: .unspecified).devices
 
@@ -166,9 +169,35 @@ private struct RecordingSetup: View {
                 ForEach(devices, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
             }
             Toggle("Include system audio", isOn: system.projectedValue)
+                .onChange(of: system.wrappedValue) { _, enabled in
+                    allowed.wrappedValue = enabled && Permissions.systemAudioAllowed
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    if system.wrappedValue { allowed.wrappedValue = Permissions.systemAudioAllowed }
+                }
             if system.wrappedValue {
-                Text("Captures other apps, including alerts and calls. macOS may ask for Screen & System Audio Recording permission. No video is saved. Use headphones to avoid echo.")
+                Text("Records sound from other apps, including alerts and calls. No video is saved. Use headphones to avoid echo.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !allowed.wrappedValue {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Screen & System Audio Recording").fontWeight(.medium)
+                        if requested.wrappedValue {
+                            Text("Enable Dictate in System Settings. If macOS asks, quit and reopen Dictate, then start a new recording.")
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Open System Settings…") { Permissions.openSystemAudioSettings() }
+                        } else {
+                            Text("Allow access before recording, or turn off system audio to use only the microphone.")
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Allow System Audio…") {
+                                requested.wrappedValue = true
+                                Permissions.requestSystemAudio()
+                                allowed.wrappedValue = Permissions.systemAudioAllowed
+                            }
+                        }
+                    }
+                    .font(.callout).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quinary, in: RoundedRectangle(cornerRadius: 10))
+                }
             }
             if model.permissions.microphone != .granted {
                 Button("Allow Microphone…") { model.requestMicrophone() }
@@ -179,9 +208,14 @@ private struct RecordingSetup: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Start Recording") {
+                    if system.wrappedValue && !Permissions.systemAudioAllowed {
+                        allowed.wrappedValue = false
+                        return
+                    }
                     start(microphone.wrappedValue.isEmpty ? nil : microphone.wrappedValue, system.wrappedValue)
                     dismiss()
-                }.buttonStyle(.borderedProminent).tint(.red).disabled(!model.canRecordConversation)
+                }.buttonStyle(.borderedProminent).tint(.red)
+                .disabled(!model.canRecordConversation || (system.wrappedValue && !allowed.wrappedValue))
             }
         }.padding(24).frame(width: 420)
     }
