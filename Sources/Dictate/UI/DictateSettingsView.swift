@@ -5,7 +5,7 @@ import SwiftUI
 enum SettingsPane: String, Identifiable {
     case general = "General", cleanup = "Cleanup", reading = "Reading"
     case styles = "Styles", dictionary = "Dictionary", learning = "Learning"
-    case history = "History", devices = "Devices", updates = "Updates"
+    case history = "History", devices = "Devices", updates = "Updates", preview = "Preview"
 
     var id: Self { self }
     var icon: (symbol: String, color: Color) {
@@ -19,6 +19,7 @@ enum SettingsPane: String, Identifiable {
         case .history: ("clock.arrow.circlepath", .blue)
         case .devices: ("laptopcomputer", .green)
         case .updates: ("arrow.down.circle.fill", .gray)
+        case .preview: ("flask.fill", .purple)
         }
     }
 }
@@ -49,7 +50,9 @@ struct DictateSettingsView: View {
                 if navigation.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     destinations([.general, .cleanup, .reading])
                     Section("Personalization") { destinations([.styles, .dictionary, .learning]) }
-                    Section("Manage") { destinations([.history, .devices, .updates]) }
+                    Section("Manage") {
+                        destinations(Installation.current.isPreview ? [.history, .preview] : [.history, .devices, .updates])
+                    }
                 } else if results.isEmpty {
                     Text("No matching settings").foregroundStyle(.secondary)
                 } else {
@@ -152,6 +155,7 @@ struct DictateSettingsView: View {
             if let devices = model.devices { DevicesPane(devices: devices) }
             else { Text(model.devicesError ?? "Dictate is starting.").padding() }
         case .updates: Form { SoftwareSection() }
+        case .preview: PreviewPane(model: model)
         }
     }
 }
@@ -162,11 +166,11 @@ struct SettingsSummary: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "waveform")
+            Image(systemName: Installation.current.isPreview ? "flask.fill" : "waveform")
                 .font(.system(size: 23, weight: .medium))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(.blue.gradient, in: RoundedRectangle(cornerRadius: 11))
+                .background((Installation.current.isPreview ? Color.purple : .blue).gradient, in: RoundedRectangle(cornerRadius: 11))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.title3.weight(.semibold))
@@ -198,6 +202,11 @@ private struct GeneralPane: View {
         Form {
             Section {
                 SettingsSummary(title: setupTitle, subtitle: setupHint)
+                if Installation.current.isPreview {
+                    LabeledContent("Dictate Preview") {
+                        SwitchApp(model: model)
+                    }
+                }
                 setupRow("Microphone", "Record your voice on this Mac.", "mic",
                          model.permissions.microphone == .granted, "Allowed",
                          model.permissions.microphone == .denied ? "Open Settings…" : "Allow…",
@@ -224,6 +233,7 @@ private struct GeneralPane: View {
     }
 
     private var setupTitle: String {
+        if model.waitingForDictate { return "Dictate is using Fn" }
         if !model.isReady {
             if case .failed = model.state { return "Speech recognition unavailable" }
             return "Loading speech model…"
@@ -232,6 +242,7 @@ private struct GeneralPane: View {
     }
 
     private var setupHint: String {
+        if model.waitingForDictate { return PreviewPane.waitingHint }
         if !model.isReady {
             if case .failed(let message) = model.state { return message }
             return "The first launch may take a few minutes while the model downloads."

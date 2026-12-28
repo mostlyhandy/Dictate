@@ -178,7 +178,7 @@ final class ConversationCapture: NSObject, AVCaptureAudioDataOutputSampleBufferD
         receive(sampleBuffer, mixed: true, microphone: type == .microphone)
     }
 
-    static let permissionMessage = "Allow Dictate in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen Dictate. You can also record with the microphone alone."
+    static let permissionMessage = "Allow \(Installation.current.name) in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen \(Installation.current.name). You can also record with the microphone alone."
 
     static func failureMessage(_ error: any Error) -> String {
         if let streamError = error as? SCStreamError, streamError.code == .userDeclined {

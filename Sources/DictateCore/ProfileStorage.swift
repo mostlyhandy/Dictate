@@ -61,12 +61,19 @@ extension DictateStorage {
         return (state.replica, reviews)
     }
 
-    func restore(_ backup: DeviceProfile) throws {
-        try recoverProfile()
+    func restore(_ backup: DeviceProfile, expecting expected: DeviceProfile? = nil,
+                 mayWrite: () -> Bool = { true }) throws {
+        if expected == nil { try recoverProfile() }
         let original = try profile()
         var state = try captured(original)
         try state.replica.capture(backup.checked(), device: state.device)
         _ = try state.replica.materialize(preserving: backup)
+        if let expected {
+            guard original == expected, !FileManager.default.fileExists(atPath: devicesDirectory.appending(path: "pending.json").path),
+                  mayWrite() else {
+                throw DictateError.message("The profile is in use or has changed. Review the changes again.")
+            }
+        }
         try commit(Transaction(before: original, after: backup, state: state))
     }
 

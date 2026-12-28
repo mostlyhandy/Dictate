@@ -5,6 +5,17 @@ import Foundation
 @MainActor
 enum HeadlessCheck {
     static func run(arguments: [String]) async -> Int32 {
+        if arguments == ["--seed-preview"] {
+            do {
+                try PreviewTransfer.seed()
+                print("Copied dictionary, saved rules and styles to a new Preview profile.")
+                return 0
+            } catch { writeError(error.localizedDescription); return 1 }
+        }
+        if Installation.current.isPreview, arguments.first?.hasPrefix("--device-") == true {
+            writeError("Device sync is unavailable in Dictate Preview.")
+            return 1
+        }
         if arguments == ["--tts-worker"] { return await TTSWorkerServer.run() }
         if arguments.count == 2, arguments[0] == "--device-serve", let port = UInt16(arguments[1]) {
             return await DeviceSync.serveWhileAttached(port: port)

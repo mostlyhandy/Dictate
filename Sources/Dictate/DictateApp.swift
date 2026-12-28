@@ -27,12 +27,12 @@ struct DictateApp: App {
             MenuBarLabel(model: delegate.model)
         }
         // The Settings scene forces a preferences toolbar over the split view's scrolling content.
-        Window("Settings", id: "settings") {
+        Window(Installation.current.isPreview ? "Dictate Preview Settings" : "Settings", id: "settings") {
             DictateSettingsView(model: delegate.model, navigation: delegate.settingsNavigation)
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: 820, height: 600)
-        .defaultLaunchBehavior(.suppressed)
+        .defaultLaunchBehavior(Installation.current.isPreview ? .presented : .suppressed)
         .restorationBehavior(.disabled)
         .commands {
             CommandGroup(replacing: .appSettings) { OpenSettingsButton() }

@@ -28,6 +28,8 @@ public final class DictationModel {
     public private(set) var lastResult: DictationResult?
     public private(set) var permissions = PermissionStatus()
     public private(set) var fnHasSystemAction = false
+    public private(set) var waitingForDictate = false
+    @ObservationIgnored private var switchingApps = false
     public private(set) var history: [DictationResult] = []
     public private(set) var historyError: String?
     public var editingConversation = false
@@ -144,20 +146,22 @@ public final class DictationModel {
         do {
             let pipeline = try DictationPipeline(settings: settings)
             self.pipeline = pipeline
-            do {
-                let devices = try DeviceSync(storage: pipeline.storage)
-                devices.refresh = { [weak self] in
-                    guard let self else { return }
-                    do {
-                        let current = try pipeline.storage.profile()
-                        if dictionary != current.dictionary { dictionary = current.dictionary }
-                        if styles != current.styles { styles = current.styles }
-                        if personalization != current.learned { personalization = current.learned }
-                    } catch { devicesError = error.localizedDescription }
-                }
-                self.devices = devices
-                devices.start()
-            } catch { devicesError = error.localizedDescription }
+            if !Installation.current.isPreview {
+                do {
+                    let devices = try DeviceSync(storage: pipeline.storage)
+                    devices.refresh = { [weak self] in
+                        guard let self else { return }
+                        do {
+                            let current = try pipeline.storage.profile()
+                            if dictionary != current.dictionary { dictionary = current.dictionary }
+                            if styles != current.styles { styles = current.styles }
+                            if personalization != current.learned { personalization = current.learned }
+                        } catch { devicesError = error.localizedDescription }
+                    }
+                    self.devices = devices
+                    devices.start()
+                } catch { devicesError = error.localizedDescription }
+            }
             wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
             ) { [transcriber = pipeline.transcriber] _ in Task { await transcriber.refreshAfterIdle() } }
@@ -190,8 +194,14 @@ public final class DictationModel {
         monitor.onShift = { [weak self] in
             if case .recording = self?.state { self?.activeEdit = true }
         }
-        monitor.onRead = { [weak self] in self?.readAloud() }
-        monitor.onReturn = { [weak self] in self?.checkSubmission() }
+        monitor.onRead = { [weak self] in
+            guard let self, !shortcutsPaused else { return }
+            readAloud()
+        }
+        monitor.onReturn = { [weak self] in
+            guard let self, !shortcutsPaused else { return }
+            checkSubmission()
+        }
         monitor.onTap = { [weak self] in self?.tapped() }
         monitor.onEscape = { [weak self] tapPending in self?.escapePressed(tapPending: tapPending) }
         refreshPermissions()
@@ -382,14 +392,22 @@ public final class DictationModel {
     }
     public func requestAccessibility() { Permissions.requestAccessibility(); refreshPermissions() }
     public func openKeyboardSettings() { Permissions.openKeyboardSettings() }
+    private var shortcutsPaused: Bool {
+        switchingApps || (Installation.current.isPreview && Installation.regularIsRunning)
+    }
+
     public func refreshPermissions() {
         fnHasSystemAction = Permissions.fnHasSystemAction
         permissions = Permissions.status()
-        if permissions.accessibility {
-            if !monitor.start() { state = .failed("Could not listen for Fn. Check Accessibility access and reopen Dictate.") }
-        } else {
+        waitingForDictate = Installation.current.isPreview && Installation.regularIsRunning
+        if !permissions.accessibility {
             cancel()
             monitor.stop()
+        } else if waitingForDictate || switchingApps {
+            // A second launch must not discard a recording in progress. Still listen for its release.
+            if recording == nil { monitor.stop() }
+        } else {
+            if !monitor.start() { state = .failed("Could not listen for Fn. Check Accessibility access and reopen \(Installation.current.name).") }
         }
     }
 
@@ -420,7 +438,7 @@ public final class DictationModel {
         }
         guard processing == nil, readCapture == nil else { return }
         guard permissions.accessibility else {
-            state = .failed("Grant Accessibility access in the Dictate menu."); return
+            state = .failed("Grant Accessibility access in the \(Installation.current.name) menu."); return
         }
         let target = DictationTarget.currentApp()
         // If the TTS worker was unloaded while idle, start waking it while text is being captured.
@@ -441,6 +459,37 @@ public final class DictationModel {
 
     public var readyToRestart: Bool {
         !editingConversation && readyToRead && recording == nil && conversations?.busy != true && devices?.busy != true
+    }
+
+    public func beginSwitch() -> Bool {
+        guard readyToRestart, !switchingApps else { return false }
+        switchingApps = true
+        monitor.stop()
+        return true
+    }
+
+    public func cancelSwitch() {
+        switchingApps = false
+        refreshPermissions()
+    }
+
+    public func reviewTransfer(_ direction: PreviewTransfer.Direction) throws -> PreviewTransfer {
+        guard let storage = pipeline?.storage, readyToRestart else { throw DeviceProfile.invalid }
+        let (from, to) = try PreviewTransfer.stores(direction, preview: storage)
+        return try PreviewTransfer.review(direction, from: from, to: to)
+    }
+
+    public func applyTransfer(_ review: PreviewTransfer, selected: Set<String>) throws {
+        guard let storage = pipeline?.storage, readyToRestart else { throw DeviceProfile.invalid }
+        let (from, to) = try PreviewTransfer.stores(review.direction, preview: storage)
+        try review.commit(selected, from: from, to: to) { !Installation.regularIsRunning }
+        if review.direction == .intoPreview {
+            let profile = try storage.profile()
+            dictionary = profile.dictionary
+            personalization = profile.learned
+            styles = profile.styles
+            resetSuggestions()
+        }
     }
 
     private var isDictating: Bool {
@@ -527,6 +576,8 @@ public final class DictationModel {
         if conversations?.isRecording == true { monitor.reset(); return }
         switch action {
         case .start:
+            // Recheck here as well as on the timer. Older releases don't know about Preview.
+            guard !shortcutsPaused else { monitor.reset(); return }
             // A read still finding its text gives way to the recording.
             readCapture?.cancel()
             // Before the microphone opens, so the recording never hears the voice.
@@ -546,7 +597,7 @@ public final class DictationModel {
     private func beginRecording() {
         guard processing == nil, let pipeline else { monitor.reset(); return }
         guard permissions.ready else {
-            state = .failed("Grant microphone and Accessibility access in the Dictate menu.")
+            state = .failed("Grant microphone and Accessibility access in the \(Installation.current.name) menu.")
             monitor.reset(); return
         }
         do {

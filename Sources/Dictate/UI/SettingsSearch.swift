@@ -43,13 +43,17 @@ struct SettingsMatch: Identifiable {
         .init(.devices, "Personal sync", .sync, "tailscale host pair link macs disconnect revoke merge"),
         .init(.devices, "Profile backup", .backup, "import export restore dictionary"),
         .init(.updates, "Updates", nil, "software version build alpha check download install automatic sparkle"),
+        .init(.preview, "Preview profile", nil, "build revision import copy terms dictionary learning rules styles switch transfer"),
     ]
 
     static func results(for query: String) -> [Self] {
         let words = query.split { $0.isWhitespace || $0 == "-" }
         guard !words.isEmpty else { return [] }
         return index.filter { item in
-            words.allSatisfy { item.keywords.localizedStandardContains(String($0)) }
+            if Installation.current.isPreview {
+                if item.pane == .devices || item.pane == .updates { return false }
+            } else if item.pane == .preview { return false }
+            return words.allSatisfy { item.keywords.localizedStandardContains(String($0)) }
         }
     }
 }

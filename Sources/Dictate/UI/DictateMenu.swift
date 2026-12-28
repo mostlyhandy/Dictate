@@ -16,7 +16,9 @@ struct MenuBarLabel: View {
         case .recording: Image(systemName: "waveform.circle.fill")
         case .transcribing, .cleaning: Image(systemName: "ellipsis.circle")
         case .failed: Image(systemName: "exclamationmark.circle")
-        case .idle, .copied, .notice: Image(systemName: "waveform")
+        case .idle, .copied, .notice:
+            Image(systemName: Installation.current.isPreview ? "flask.fill" : "waveform")
+                .accessibilityLabel(Installation.current.name)
         }
     }
 }
@@ -38,8 +40,22 @@ struct DictateMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        if Installation.current.isPreview {
+            Text(model.waitingForDictate ? "Preview paused · Dictate has Fn" : "Dictate Preview")
+            Button("Preview Profile…") {
+                navigation.query = ""
+                navigation.pane = .preview
+                openWindow(id: "settings")
+                NSApp.activate()
+            }
+            Divider()
+        }
         if let conversations = model.conversations, conversations.isRecording {
             Button("Stop Recording Conversation") { conversations.stop() }
+            Divider()
+        }
+        if model.reader.isActive {
+            Button("Stop Reading") { model.reader.stop() }
             Divider()
         }
         if model.permissions.microphone != .granted {
@@ -61,12 +77,14 @@ struct DictateMenu: View {
         if case .copied(let message) = model.state { Text(message) }
         if case .notice(let message) = model.state { Text(message) }
 
-        if model.conversations?.isRecording != true {
+        if model.conversations?.isRecording != true && !model.waitingForDictate {
             Text("Hold fn to dictate, double-tap to go hands-free")
             Text("Hold fn + shift to edit selected text")
             Text("Press fn + option to read the selection")
             Divider()
-            Button(model.reader.isActive ? "Stop Reading" : "Read Selection") { model.readAloud() }
+            if !model.reader.isActive {
+                Button("Read Selection") { model.readAloud() }
+            }
             Picker("Voice", selection: $model.settings.readVoice) {
                 ForEach(ReadVoice.allCases) { voice in Text(voice.name).tag(voice) }
             }
@@ -101,15 +119,16 @@ struct DictateMenu: View {
                 NSApp.activate()
             }
         }
-        Button("About Dictate Alpha") {
+        Button(Installation.current.isPreview ? "About Dictate Preview" : "About Dictate Alpha") {
             NSApp.activate()
-            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Dictate Alpha"])
+            NSApp.orderFrontStandardAboutPanel(options: [.applicationName: Installation.current.isPreview ? "Dictate Preview" : "Dictate Alpha"])
         }
         #if OfficialUpdates
         CheckForUpdates()
         #endif
         OpenSettingsButton()
-        Button("Quit Dictate") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        SwitchApp(model: model)
+        Button("Quit \(Installation.current.name)") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 
     /// Without a ChatGPT sign-in, cleanup can't run and raw transcripts get pasted.
