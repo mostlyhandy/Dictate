@@ -160,6 +160,11 @@ private struct RecordingHUD: View {
                 }
             case .working:
                 WorkingDots()
+                if model.state == .transcribing && !model.isReady {
+                    Text("Preparing speech recognition…")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                }
             case .speaking:
                 SpeakingBars(reader: model.reader)
                 Ticker(reader: model.reader)

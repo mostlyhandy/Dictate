@@ -40,6 +40,8 @@ In 0.0.2, expand an entry in History to see how long it took to dispatch the pas
 
 A simple, punctuated Agent sentence of up to ten words can skip the network request. Suspected dictionary errors, learned changes, custom rewrites and text in the middle of a sentence can still require cleanup.
 
+The first launch needs a model download. In the source build, Dictate can start with the same local speech model on the CPU while it prepares to use the Neural Engine after an update. If you finish speaking before the model is ready, the recording indicator shows that speech recognition is still starting. Your words are processed when it’s ready.
+
 After a long idle period, waking the Mac or starting dictation queues a local silent prediction to warm the recognizer. During recording, recognition continues at pauses. Only after release, standalone Agent requests of at least 300 words can run in two parallel passages, or three from 650 words. Splits require sentence boundaries. Each passage and the joined result must pass validation. A single failure preserves the complete raw input. Existing field text, custom rewrites, selected-text edits, messages and email retain a single cleanup. Parallel requests can consume more plan usage.
 
 ## Repeatable checks

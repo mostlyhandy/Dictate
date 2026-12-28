@@ -1,11 +1,14 @@
 import Foundation
 import FluidAudio
+import CoreML
 import os
 
 public actor ParakeetTranscriber {
     private static let timing = Logger(subsystem: "com.mostlyhandy.dictate", category: "Recognition")
     private var loading: Task<AsrManager, any Error>?
     private var inference: Task<RecognitionResult, any Error>?
+    private static let preparedKey = "preparedSpeechBuild"
+    private var pendingOptimization: String?
     private var outstanding = 0
     private var lastActivity = ContinuousClock.now
     public init() {}
@@ -25,23 +28,79 @@ public actor ParakeetTranscriber {
         _ = try? await transcribe([Float](repeating: 0, count: 16_000))
         Self.timing.notice("Idle warmup took \(Int(elapsedMs(since: start))) ms")
     }
-    private func manager() async throws -> AsrManager {
+
+    // Core ML specializes the encoder again after an app or OS update. Starting a
+    // CPU load once specialization is underway blocks behind that same work.
+    static func launchStamp() -> String? {
+        guard let executable = Bundle.main.executableURL,
+              let date = try? executable.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        else { return nil }
+        return "\(date.timeIntervalSince1970)-\(ProcessInfo.processInfo.operatingSystemVersionString)"
+    }
+
+    func warmForLaunch() async throws {
+        _ = try await manager(launch: Self.launchStamp())
+    }
+
+    private func manager(launch: String? = nil) async throws -> AsrManager {
         if let loading { return try await loading.value }
-        let task = Task {
-            let start = ContinuousClock.now
-            let models = try await AsrModels.downloadAndLoad(version: .v3)
-            let manager = AsrManager(models: models)
-            let loadMs = Int(elapsedMs(since: start))
-            let loaded = ContinuousClock.now
-            var state = try TdtDecoderState()
-            _ = try await manager.transcribe([Float](repeating: 0, count: 16_000), decoderState: &state, language: .english)
-            Self.timing.notice("Startup model \(loadMs) ms, warmup \(Int(elapsedMs(since: loaded))) ms")
-            return manager
+        let task = Task { [self] in
+            if let launch, UserDefaults.standard.string(forKey: Self.preparedKey) != launch,
+               let first = try? await Self.load(cpu: true) {
+                // Give the first phrase priority over compilation. If there is
+                // no dictation, still free the temporary model after startup.
+                pendingOptimization = launch
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(30))
+                    await self?.optimizeIfIdle()
+                }
+                return first
+            }
+            let preferred = try await Self.load(cpu: false)
+            if let launch { UserDefaults.standard.set(launch, forKey: Self.preparedKey) }
+            return preferred
         }
         loading = task
         do { return try await task.value }
         catch { loading = nil; throw error }
     }
+
+    private func optimizeIfIdle() {
+        guard outstanding == 0, let launch = pendingOptimization else { return }
+        pendingOptimization = nil
+        Task(priority: .utility) {
+            do {
+                let preferred = try await Self.load(cpu: false)
+                // Existing inferences retain their manager until they finish.
+                loading = Task { preferred }
+                UserDefaults.standard.set(launch, forKey: Self.preparedKey)
+            } catch {
+                Self.timing.notice("Speech optimization unavailable. Keeping CPU recognition.")
+            }
+        }
+    }
+
+    @concurrent private static func load(cpu: Bool) async throws -> AsrManager {
+        let start = ContinuousClock.now
+        let models: AsrModels
+        if cpu {
+            let config = AsrModels.defaultConfiguration()
+            config.computeUnits = .cpuOnly
+            // downloadAndLoad compiles for the Neural Engine on a cache miss
+            // before it applies the requested configuration.
+            models = try await AsrModels.load(from: AsrModels.defaultCacheDirectory(), configuration: config)
+        } else {
+            models = try await AsrModels.downloadAndLoad(version: .v3)
+        }
+        let manager = AsrManager(models: models)
+        let loaded = ContinuousClock.now
+        var state = try TdtDecoderState()
+        _ = try await manager.transcribe([Float](repeating: 0, count: 16_000), decoderState: &state, language: .english)
+        let loadMs = Int((loaded - start) / .milliseconds(1))
+        timing.notice("Startup model \(loadMs) ms, warmup \(Int(elapsedMs(since: loaded))) ms, CPU only \(cpu)")
+        return manager
+    }
+
     public func transcribe(_ samples: [Float]) async throws -> (text: String, milliseconds: Double) {
         let result = try await recognize(samples)
         return (result.text, result.milliseconds)
@@ -56,7 +115,11 @@ public actor ParakeetTranscriber {
     func recognize(_ samples: [Float]) async throws -> RecognitionResult {
         // Core ML awaits can reenter this actor. Explicitly serialize inference, including warmups.
         outstanding += 1
-        defer { outstanding -= 1; lastActivity = .now }
+        defer {
+            outstanding -= 1
+            lastActivity = .now
+            optimizeIfIdle()
+        }
         let previous = inference
         let queued = ContinuousClock.now
         let task = Task {
@@ -106,9 +169,10 @@ public final class DictationPipeline {
         editPrompt = try EditPrompt()
         self.chatGPT = chatGPT
     }
-    public func warm(settings: DictateSettings) async throws {
+    public func warm(settings: DictateSettings, launchingApp: Bool = false) async throws {
         if settings.cleanupEnabled { chatGPT.prewarm() }
-        try await transcriber.warm()
+        if launchingApp { try await transcriber.warmForLaunch() }
+        else { try await transcriber.warm() }
     }
     public func prepareCleanup(settings: DictateSettings) {
         chatGPT.refreshStatus()

@@ -31,6 +31,11 @@ public enum Permissions {
         _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         openPane("Privacy_Accessibility")
     }
+    public static var systemAudioAllowed: Bool { CGPreflightScreenCaptureAccess() }
+    public static func requestSystemAudio() {
+        _ = CGRequestScreenCaptureAccess()
+    }
+    public static func openSystemAudioSettings() { openPane("Privacy_ScreenCapture") }
     public static func openKeyboardSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!)
     }

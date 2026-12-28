@@ -179,7 +179,7 @@ public final class DictationModel {
             RunLoop.main.add(timer, forMode: .common)
             warmup = Task {
                 do {
-                    try await pipeline.warm(settings: settings); isReady = true
+                    try await pipeline.warm(settings: settings, launchingApp: true); isReady = true
                     // Then the reading voice, so no read ever waits ~2.5 s for a cold start.
                     reader.prewarm()
                 }

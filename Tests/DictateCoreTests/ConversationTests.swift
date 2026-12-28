@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import ScreenCaptureKit
 import Testing
 @testable import DictateCore
 
@@ -318,4 +319,29 @@ private struct CancelledSummary: TranscriptCleaner {
         }
         #expect(capture.snapshot().time == 0)
     }
+}
+
+@Test @MainActor func missingSystemAccessLeavesLibraryAndSelectionAlone() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = Conversations(directory: root, transcriber: ParakeetTranscriber())
+    library.load()
+    let folder = root.appending(path: "Conversations")
+    let item = try syntheticRecording(in: folder)
+    library.load()
+    library.record(device: "no-such-input", system: true, hasSystemAccess: { false })
+    #expect(!library.isRecording && !library.busy)
+    #expect(library.selected?.id == item.id)
+    #expect(library.error == ConversationCapture.permissionMessage)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == [item.audio.lastPathComponent])
+}
+
+@Test func screenCapturePermissionFailureExplainsRecovery() {
+    let denied = NSError(domain: SCStreamError.errorDomain, code: SCStreamError.Code.userDeclined.rawValue,
+                         userInfo: [NSLocalizedDescriptionKey: "The user declined TCCs"])
+    let message = ConversationCapture.failureMessage(denied)
+    #expect(!message.contains("TCC"))
+    #expect(message.contains("System Settings") && message.contains("microphone"))
+    let other = NSError(domain: "Audio", code: denied.code, userInfo: [NSLocalizedDescriptionKey: "Input disconnected"])
+    #expect(ConversationCapture.failureMessage(other) == "Input disconnected")
 }
