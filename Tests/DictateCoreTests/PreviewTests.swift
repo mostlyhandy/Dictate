@@ -140,3 +140,34 @@ private func profiles(_ test: (DictateStorage, DictateStorage) throws -> Void) t
         #expect(!FileManager.default.fileExists(atPath: regular.devicesDirectory.path))
     }
 }
+
+@Test func openingPreviewRecoversAnInterruptedImportWithoutStartingSync() throws {
+    try profiles { regular, preview in
+        let before = try preview.profile()
+        var after = before
+        after.dictionary.append("Arrived")
+        after.learned.accept(.writing(.casual))
+        after.styles.instructions["Agent"] = "Finish this import"
+        let device = UUID().uuidString
+        var replica = ProfileReplica()
+        try replica.capture(after, device: device)
+        struct State: Encodable { let device: String; let replica: ProfileReplica }
+        struct Pending: Encodable { let before, after: DeviceProfile; let state: State }
+        let pending = Pending(before: before, after: after, state: State(device: device, replica: replica))
+        try preview.privateWrite(pending, name: "pending.json")
+        try preview.saveDictionary(after.dictionary) // The crash occurred after just the first file.
+        let identity = Installation(id: Installation.previewID, personal: false)
+        let reopened = try DictateStorage(directory: preview.directory, installation: identity)
+        #expect(try reopened.profile() == after)
+        #expect(try reopened.snapshot() == replica)
+        #expect(!FileManager.default.fileExists(atPath: preview.devicesDirectory.appending(path: "pending.json").path))
+        #expect(!FileManager.default.fileExists(atPath: preview.devicesDirectory.appending(path: "access.json").path))
+        #expect(try PreviewTransfer.review(.intoDictate, from: reopened, to: regular).changes.count == 2)
+
+        try preview.privateWrite(pending, name: "pending.json")
+        try preview.saveDictionary(["Independent edit"])
+        #expect(throws: (any Error).self) { try DictateStorage(directory: preview.directory, installation: identity) }
+        #expect(try preview.dictionary() == ["Independent edit"])
+        #expect(FileManager.default.fileExists(atPath: preview.devicesDirectory.appending(path: "pending.json").path))
+    }
+}

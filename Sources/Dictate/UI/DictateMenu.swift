@@ -54,6 +54,10 @@ struct DictateMenu: View {
             Button("Stop Recording Conversation") { conversations.stop() }
             Divider()
         }
+        if model.reader.isActive {
+            Button("Stop Reading") { model.reader.stop() }
+            Divider()
+        }
         if model.permissions.microphone != .granted {
             Button("Allow Microphone…") { model.requestMicrophone() }
         }
@@ -78,7 +82,9 @@ struct DictateMenu: View {
             Text("Hold fn + shift to edit selected text")
             Text("Press fn + option to read the selection")
             Divider()
-            Button(model.reader.isActive ? "Stop Reading" : "Read Selection") { model.readAloud() }
+            if !model.reader.isActive {
+                Button("Read Selection") { model.readAloud() }
+            }
             Picker("Voice", selection: $model.settings.readVoice) {
                 ForEach(ReadVoice.allCases) { voice in Text(voice.name).tag(voice) }
             }

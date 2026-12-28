@@ -9,31 +9,36 @@ struct SwitchApp: View {
     private let preview = Installation.current.isPreview
 
     var body: some View {
-        if let target {
+        if !candidates.isEmpty {
             Button(preview ? "Switch to Dictate" : "Switch to Dictate Preview") {
-                Task { await switchApp(to: target) }
+                Task { await switchApp() }
             }
             .disabled(!model.readyToRestart)
         }
     }
 
-    private var target: URL? {
-        guard preview || Bundle.main.bundleIdentifier == Installation.standardID else { return nil }
+    private var candidates: [URL] {
+        guard preview || Bundle.main.bundleIdentifier == Installation.standardID else { return [] }
         let file = preview ? "Dictate.app" : "Dictate Preview.app"
         return [FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications"), URL(filePath: "/Applications")]
-            .map { $0.appending(path: file) }.first { FileManager.default.fileExists(atPath: $0.path) }
+            .map { $0.appending(path: file) }.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    private func switchApp(to url: URL) async {
+    private func switchApp() async {
         let id = preview ? Installation.standardID : Installation.previewID
-        guard Self.trusted(url, id: id) else {
+        guard let url = candidates.first(where: { Self.trusted($0, id: id) }) else {
             alert("Open the other app from Finder after verifying its developer. Switching requires both apps to be signed by the same Developer ID team.")
             return
         }
         guard model.beginSwitch() else { return }
         do {
             let other = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
-            guard other.bundleIdentifier == id, !other.isTerminated, model.readyToRestart else {
+            guard other.bundleIdentifier == id, !other.isTerminated else {
+                model.cancelSwitch()
+                alert("The other app didn’t start. Try opening it from Finder.")
+                return
+            }
+            guard model.readyToRestart else {
                 model.cancelSwitch()
                 alert("Finish any recording, playback or edits before switching.")
                 return
@@ -49,6 +54,7 @@ struct SwitchApp: View {
         let alert = NSAlert()
         alert.messageText = "Couldn’t switch apps"
         alert.informativeText = message
+        NSApp.activate()
         alert.runModal()
     }
 
