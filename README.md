@@ -2,7 +2,7 @@
 
 Hold **Fn**, speak, and release to paste your words where you’re typing. Select text and press **Fn + Option** to hear it read aloud.
 
-**[Download Dictate 0.0.1 alpha](https://github.com/mostlyhandy/Dictate/releases/download/v0.0.1-alpha/Dictate-0.0.1-arm64.zip)** · Apple Silicon · macOS 26 or later · English dictation · [Release notes](https://github.com/mostlyhandy/Dictate/releases/tag/v0.0.1-alpha)
+**[Download Dictate 0.0.2 alpha](https://github.com/mostlyhandy/Dictate/releases/download/v0.0.2-alpha/Dictate-0.0.2-arm64.zip)** · Apple Silicon · macOS 26 or later · English dictation · [Release notes](https://github.com/mostlyhandy/Dictate/releases/tag/v0.0.2-alpha)
 
 I built Dictate for myself. I spend a lot of time talking to coding agents and working through ideas out loud. I wanted to do that in whatever app I already had open.
 
@@ -14,9 +14,9 @@ Dictate is free and open source. Dictation and reading work offline after the fi
 
 ## Get started
 
-1. Unzip the download, quit any running copy of Dictate, and drag **Dictate.app** into Applications. Open it and look for the waveform in your menu bar. The first launch downloads the speech and reading models.
+1. Unzip the download, quit any running copy of Dictate, and drag **Dictate.app** into Applications. Open it and look for the waveform in your menu bar. The first launch downloads the speech and reading models. Wait for the speech model to be ready before your first dictation.
 2. In **System Settings → Keyboard**, set the Globe key to **Do Nothing**.
-3. In **Dictate → Settings → General**, scroll down to **Permissions**. Allow Microphone for recording and Accessibility for shortcuts, reading selections, and pasting.
+3. In **Dictate → Settings → General**, allow Microphone for recording and Accessibility for shortcuts, reading selections, and pasting.
 
 Try a sentence in a blank note. Dictate pastes your words without pressing Return or clicking Send.
 
@@ -26,9 +26,9 @@ Double-tap **Fn** to go hands-free. The lock means you’re still recording. Tap
 
 ## Read text aloud
 
-Select text and press **Fn + Option**. Tap **Fn** to pause or resume and **Esc** to stop. Try the voices and adjust the speed in **Settings → General** in 0.0.1.
+Select text and press **Fn + Option**. Tap **Fn** to pause or resume and **Esc** to stop. Try the voices and adjust the speed in **Settings → Reading**.
 
-<img src="docs/images/settings-0.0.1.png" width="660" alt="General settings in Dictate 0.0.1 with ChatGPT signed out, five voice previews, and a speed slider">
+<img src="docs/images/reading-source.png" width="720" alt="Reading settings with voice previews and a speed slider">
 
 ## What stays on your Mac
 
