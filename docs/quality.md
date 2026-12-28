@@ -1,14 +1,30 @@
-# Dictation quality
+# Dictation tips and advanced settings
 
-New installations use a neutral dictionary. Existing personal dictionaries stay intact. Dictate uses nearby words to distinguish photo software and browsers. Explicit Full Send and Full Stop are instructions. Check the wording notice when the recognizer heard something ambiguous such as “we’ll send”. Dictate never presses Return for you.
+## Fix a name or recover the original words
+
+- **A name keeps coming out wrong.** Add the spelling you want in **Settings → Dictionary** and press Return. This gives ChatGPT a hint during cleanup. It doesn’t retrain the speech model. New installs start with a neutral dictionary. Upgrades keep your entries.
+- **Cleanup changed what you meant.** Finish dictating, open **Settings → History**, and expand the entry to compare the original transcript with the result. In 0.0.1, hover over the row and use **Copy Raw Transcript**. In the source build, choose **Copy Original**.
+- **You want to try cleanup again.** With ChatGPT signed in, **Clean Again and Copy** sends the original words to OpenAI without the old cursor context. On success it replaces the revised text in History and copies it. The original transcript stays available.
+
+See [privacy and local data](privacy.md) for what each request includes.
+
+## Choose how much cleanup can change
+
+In **Settings → Styles**, choose the wording, tone, and instructions for each kind of writing. **Clean** stays close to your words, **Tighten** trims extra words in place, and **Restructure** can change the order. App rules match the app name or a supported browser’s page title. The first matching rule wins. Unmatched apps use the **Agent** style.
+
+### Dictating instructions to coding agents
+
+Dictate uses nearby words to recognize app names, including photo editors and browsers. It treats explicit “Full Send” and “Full Stop” as instructions. If you see a wording notice, check whether the recognizer heard something ambiguous such as “we’ll send”. Dictate never presses Return for you.
 
 Agent cleanup checks for changed instructions, conditions, qualifications, known targets and quantities after removing cursor echoes. If a check fails, Dictate keeps the original transcript with its usual filler removal. History shows the reason. These checks are heuristics. They cannot detect every change in meaning or recover a phrase the recognizer never heard. Review consequential requests before sending.
 
 ## Learning from T3 corrections
 
-Turn on **Settings → Learning → Learn from T3 corrections**. After dictating into T3 using Agent style, edit the draft and press Return to send. Dictate looks for a matching passage in your latest visible message through local Accessibility. This works independently of where the T3 thread runs. Sending by mouse, a slow render, switching windows or rewriting several parts of a message can prevent a match.
+In **T3 Code**, press **Fn + Option** with no text selected to hear the latest reply. For automatic reading after you dictate a message, enable **Read T3 Replies Aloud** in the Dictate menu. This follows the sent message through the local T3 database. Automatic reading and learning are separate and both start off.
 
-The same edit in two distinct messages during a session can produce a suggestion. The menu and the Learning badge indicate pending suggestions. Review the scope before choosing **Remember**.
+To enable **Learn from T3 corrections**, open **Settings → Dictionary** in the 0.0.1 download or **Settings → Learning** in the [source build](build.md). After dictating into T3 using Agent style, edit the draft and press Return to send. Dictate looks for a matching passage in your latest visible message through local Accessibility. This works independently of where the T3 thread runs. Sending by mouse, a slow render, switching windows or rewriting several parts of a message can prevent a match.
+
+The same edit in two distinct messages during a session can produce a suggestion. A badge appears beside **Dictionary** in 0.0.1 or **Learning** in the source build. Review the scope before choosing **Remember**.
 
 - **Add** saves a spelling as a dictionary word for cleanup. A spelling correction can qualify even if cleanup introduced the error.
 - **Remember** on a pronunciation stores a short recognition error and its corrected name. The error must also appear in the raw transcript. For example, changing “Luminor” to “Luminar” in two photography requests can teach that correction for photography. Rules can also cover development, browser terms or all Agent dictations. A matched rule takes priority over conflicting dictionary hints for that request without editing the dictionary. Corrections apply at word boundaries. Dictate keeps the original transcript and does not retrain the speech model.

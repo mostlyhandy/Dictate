@@ -4,7 +4,7 @@ Develop on the public main branch. Keep personal data and old private history ou
 
 ## Builds
 
-- `scripts/build-app.sh --stage` builds a local app. SwiftPM checks the Sparkle archive checksum at dependency resolution. Only official builds link and embed the updater. Existing source users can rebuild manually or install an official download once one is available.
+- `scripts/build-app.sh --stage` builds a local app. SwiftPM checks the Sparkle archive checksum at dependency resolution. Only official builds link and embed the updater. Existing source users can [rebuild manually](build.md) or [install the signed download](../README.md).
 - `scripts/build-app.sh --personal` stages a build for an existing separately identified Developer ID installation in ~/Applications. It takes that app’s bundle ID and checks the designated code requirement. Its original Dictate data folder, preferences and Keychain services stay in use. Back up the app and profile before replacing it while quit. Never distribute this build.
 - Official downloads use com.mostlyhandy.dictate. Upgrades retain that identity, Keychain services, Application Support folder and preferences. They do not import other apps’ data. App versions, sync protocol and stored data versions advance independently. Keep version 1 sync compatible across upgrades or reject unsupported data before writing anything.
 
