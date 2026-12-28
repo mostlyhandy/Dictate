@@ -8,6 +8,8 @@ public struct DictationResult: Codable, Identifiable, Sendable {
     // Cleaning an entry again replaces these, keeping the rest.
     public internal(set) var text: String
     public let asrMs: Double
+    /// Fn finish to dispatch of the paste command. Nil for copy-only delivery and older versions.
+    public internal(set) var pasteMs: Double?
     public internal(set) var cleanupMs: Double
     public internal(set) var fallback: Bool
     public let skipped: Bool
@@ -15,22 +17,21 @@ public struct DictationResult: Codable, Identifiable, Sendable {
     public let app: String?
     public let style: DictationStyle?
     public internal(set) var fallbackReason: CleanupFallback?
-    /// Words cut from the edges of Luna's reply because the field already had them.
-    public internal(set) var trimmedEcho: String?
+    public internal(set) var removedEcho: Bool
     public init(audioSeconds: Double, raw: String, text: String, asrMs: Double, cleanupMs: Double, fallback: Bool,
                 skipped: Bool = false, firstTokenMs: Double? = nil, app: String? = nil, style: DictationStyle? = nil,
-                fallbackReason: CleanupFallback? = nil, trimmedEcho: String? = nil) {
+                fallbackReason: CleanupFallback? = nil, removedEcho: Bool = false) {
         id = UUID(); date = Date(); self.audioSeconds = audioSeconds
         self.raw = raw; self.text = text; self.asrMs = asrMs
         self.cleanupMs = cleanupMs; self.fallback = fallback
         self.skipped = skipped; self.firstTokenMs = firstTokenMs
         self.app = app; self.style = style
-        self.fallbackReason = fallbackReason; self.trimmedEcho = trimmedEcho
+        self.fallbackReason = fallbackReason; self.removedEcho = removedEcho
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, date, audioSeconds, raw, text, asrMs, cleanupMs, fallback, skipped, firstTokenMs, app, style,
-             fallbackReason, trimmedEcho
+        case id, date, audioSeconds, raw, text, asrMs, pasteMs, cleanupMs, fallback, skipped, firstTokenMs, app, style,
+             fallbackReason, removedEcho
     }
 
     public init(from decoder: any Decoder) throws {
@@ -41,6 +42,7 @@ public struct DictationResult: Codable, Identifiable, Sendable {
         raw = try values.decode(String.self, forKey: .raw)
         text = try values.decode(String.self, forKey: .text)
         asrMs = try values.decode(Double.self, forKey: .asrMs)
+        pasteMs = try values.decodeIfPresent(Double.self, forKey: .pasteMs)
         cleanupMs = try values.decode(Double.self, forKey: .cleanupMs)
         fallback = try values.decode(Bool.self, forKey: .fallback)
         skipped = try values.decodeIfPresent(Bool.self, forKey: .skipped) ?? false
@@ -49,11 +51,37 @@ public struct DictationResult: Codable, Identifiable, Sendable {
         style = try? values.decodeIfPresent(DictationStyle.self, forKey: .style)
         // A reason this build doesn't know must not hide the whole history.
         fallbackReason = try? values.decodeIfPresent(CleanupFallback.self, forKey: .fallbackReason)
-        trimmedEcho = try values.decodeIfPresent(String.self, forKey: .trimmedEcho)
+        // Never surface an older rejected response or cursor fragment in the UI or a rewrite.
+        if let reason = fallbackReason, reason.kind == .rejected {
+            let detail = reason.detail.components(separatedBy: "; reply: ").first ?? ""
+            fallbackReason = CleanupFallback(.rejected, detail.components(separatedBy: " (\"").first ?? "")
+        }
+        enum Legacy: String, CodingKey { case trimmedEcho }
+        removedEcho = try values.decodeIfPresent(Bool.self, forKey: .removedEcho)
+            ?? (decoder.container(keyedBy: Legacy.self).decodeIfPresent(String.self, forKey: .trimmedEcho) != nil)
+    }
+}
+
+public enum HistoryRetention: Int, CaseIterable, Sendable {
+    case forever = 0, day = 1, week = 7, month = 30
+
+    public var label: String {
+        switch self {
+        case .forever: "Forever"
+        case .day: "24 hours"
+        case .week: "7 days"
+        case .month: "30 days"
+        }
+    }
+
+    func cutoff(now: Date) -> Date? {
+        self == .forever ? nil : now.addingTimeInterval(-Double(rawValue) * 86_400)
     }
 }
 
 public struct DictateSettings: Equatable, Sendable {
+    public var saveHistory = true
+    public var retention: HistoryRetention = .forever
     public var cleanupEnabled = true
     public var suggestSpellings = false
     public var readVoice: ReadVoice = .heart
@@ -67,6 +95,8 @@ public struct DictateSettings: Equatable, Sendable {
     public init(defaults: UserDefaults = .standard) {
         // Left behind by the removed Codex cleanup route and fast mode.
         for key in ["cleaner", "codexHome", "codexPath", "fastMode"] { defaults.removeObject(forKey: key) }
+        saveHistory = defaults.object(forKey: "saveHistory") as? Bool ?? true
+        retention = HistoryRetention(rawValue: defaults.integer(forKey: "historyRetention")) ?? .forever
         cleanupEnabled = defaults.object(forKey: "cleanupEnabled") as? Bool ?? true
         suggestSpellings = defaults.bool(forKey: "suggestSpellings")
         readVoice = (defaults.string(forKey: "readVoice")).flatMap(ReadVoice.init(rawValue:)) ?? .heart
@@ -74,6 +104,8 @@ public struct DictateSettings: Equatable, Sendable {
         readT3Replies = defaults.object(forKey: "readT3Replies") as? Bool ?? false
     }
     public func save(defaults: UserDefaults = .standard) {
+        defaults.set(saveHistory, forKey: "saveHistory")
+        defaults.set(retention.rawValue, forKey: "historyRetention")
         defaults.set(cleanupEnabled, forKey: "cleanupEnabled")
         defaults.set(suggestSpellings, forKey: "suggestSpellings")
         defaults.set(readVoice.rawValue, forKey: "readVoice")
@@ -143,5 +175,28 @@ public struct DictateStorage: Sendable {
         lines[index] = try encoder.encode(result)
         try Data(lines.map { $0 + [0x0A] }.joined()).write(to: historyURL, options: .atomic)
     }
+    /// Keep the original bytes of surviving records, including future fields.
+    /// A malformed record must never cause a partial rewrite.
+    func removeHistory(where remove: (DictationResult) -> Bool) throws -> Set<UUID> {
+        guard FileManager.default.fileExists(atPath: historyURL.path) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let original = try Data(contentsOf: historyURL)
+        var kept = Data()
+        var removed = Set<UUID>()
+        for line in original.split(separator: 0x0A) {
+            let entry = try decoder.decode(DictationResult.self, from: line)
+            if remove(entry) { removed.insert(entry.id) }
+            else { kept.append(line); kept.append(0x0A) }
+        }
+        if !removed.isEmpty {
+            guard try Data(contentsOf: historyURL) == original else {
+                throw DictateError.message("History changed. Please try again.")
+            }
+            try kept.write(to: historyURL, options: .atomic)
+        }
+        return removed
+    }
+
     public func clearHistory() throws { try Data().write(to: historyURL, options: .atomic) }
 }

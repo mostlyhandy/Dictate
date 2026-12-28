@@ -411,6 +411,7 @@ coherent and consistent architecture and build. I don't want things to keep bein
                                      check: .dictation(context: nil))
     #expect(rejected.reason?.kind == .rejected)
     #expect(rejected.reason?.detail.contains("spoken words") == true)
+    #expect(rejected.reason?.detail.contains(fieldText) == false)
     let limit = ChatGPTCleaner.HTTPFailure(status: 429, body: Data(#"{"error":{"code":"usage_limit_reached"}}"#.utf8), requestID: nil)
     #expect(CleanupFallback.from(limit).kind == .usageLimit)
     #expect(CleanupFallback.from(limit).detail.contains("usage_limit_reached"))
@@ -439,7 +440,7 @@ coherent and consistent architecture and build. I don't want things to keep bein
     let first = DictationResult(audioSeconds: 1, raw: "one um", text: "one um", asrMs: 1, cleanupMs: 2, fallback: true,
                                 fallbackReason: CleanupFallback(.usageLimit, "ChatGPT HTTP 429: usage_limit_reached"))
     let second = DictationResult(audioSeconds: 1, raw: "two", text: "Two.", asrMs: 1, cleanupMs: 2, fallback: false,
-                                 trimmedEcho: "I think")
+                                 removedEcho: true)
     try storage.append(first); try storage.append(second)
     var recleaned = first
     recleaned.text = "One."; recleaned.fallback = false; recleaned.fallbackReason = nil
@@ -447,7 +448,7 @@ coherent and consistent architecture and build. I don't want things to keep bein
     let history = try storage.history()
     #expect(history.map(\.id) == [first.id, second.id])
     #expect(history[0].text == "One." && !history[0].fallback && history[0].fallbackReason == nil)
-    #expect(history[1].trimmedEcho == "I think")
+    #expect(history[1].removedEcho)
     // A reason kind from a newer build is dropped, never the whole history.
     let line = #"{"id":"6B4EF3A5-F761-4446-8E5E-73D959DA9FF7","date":"2026-11-12T14:40:35Z","audioSeconds":1,"raw":"a","text":"a","asrMs":1,"cleanupMs":0,"fallback":true,"fallbackReason":{"kind":"future","detail":"x"}}"#
     try (line + "\n").write(to: storage.historyURL, atomically: true, encoding: .utf8)
@@ -488,12 +489,13 @@ coherent and consistent architecture and build. I don't want things to keep bein
         cleaner: FakeCleaner(result: "in this case. I don't think it's something we should restrict."),
         check: .dictation(context: short))
     #expect(echoed.text == "In this case.")
-    // A rewrite of the field is still refused, and the refused reply is kept for diagnosis.
+    // Explain rejection without retaining the reply or the surrounding field.
     let rewritten = await Cleanup.run(raw: raw, prompt: "p",
         cleaner: FakeCleaner(result: "Similar situation with the staff ID. We left a gap, but it isn't big enough for the year, so give it a little more room later."),
         check: .dictation(context: field))
     #expect(rewritten.fallback)
-    #expect(rewritten.reason?.detail.contains("reply: Similar situation") == true)
+    #expect(rewritten.reason?.kind == .rejected)
+    #expect(rewritten.reason?.detail.contains("Similar situation") == false)
 }
 
 @Test func hisOwnRepeatedWordsAreNeverCutAsAnEcho() {

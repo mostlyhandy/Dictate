@@ -29,6 +29,10 @@ public final class DictationModel {
     public private(set) var permissions = PermissionStatus()
     public private(set) var fnHasSystemAction = false
     public private(set) var history: [DictationResult] = []
+    public private(set) var historyError: String?
+    public var editingConversation = false
+    @ObservationIgnored private var historyTimer: Timer?
+    @ObservationIgnored private var saveThisRecording = false
     public private(set) var dictionary: [String] = []
     public private(set) var styles = StyleSettings.defaults
     /// Chosen at Fn press from the app in front, so the pill can show it while recording.
@@ -45,6 +49,8 @@ public final class DictationModel {
     public var settings: DictateSettings {
         didSet {
             settings.save()
+            if !settings.saveHistory { saveThisRecording = false }
+            if settings.retention != oldValue.retention { expireHistory() }
             if !settings.suggestSpellings { resetSuggestions() }
             if settings.readVoice != reader.voice { reader.setVoice(settings.readVoice) }
             if settings.readSpeed != reader.speed { reader.setSpeed(settings.readSpeed) }
@@ -161,8 +167,16 @@ public final class DictationModel {
             styles = try pipeline.storage.styles()
             do { personalization = try pipeline.storage.personalization() }
             catch { learningError = error.localizedDescription }
-            history = try pipeline.storage.history().reversed()
-            lastResult = history.first
+            do {
+                history = try pipeline.storage.history().reversed()
+                lastResult = history.first
+                expireHistory()
+            } catch { historyError = error.localizedDescription }
+            let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.expireHistory() }
+            }
+            historyTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
             warmup = Task {
                 do {
                     try await pipeline.warm(settings: settings); isReady = true
@@ -198,7 +212,7 @@ public final class DictationModel {
         readCapture?.cancel()
         warmup?.cancel(); processing?.cancel(); targeting?.cancel()
         recording?.cancel(); recording = nil
-        levelTimer?.invalidate(); permissionTimer?.invalidate()
+        levelTimer?.invalidate(); permissionTimer?.invalidate(); historyTimer?.invalidate()
         monitor.stop()
         _ = try? capture.stop()
         pasteboard.restore()
@@ -244,7 +258,7 @@ public final class DictationModel {
     }
     /// Runs cleanup on an entry's raw words again, updates it in history and copies the result.
     public func recleanHistoryEntry(_ entry: DictationResult) {
-        guard processing == nil, let pipeline else { return }
+        guard processing == nil, let pipeline, history.contains(where: { $0.id == entry.id }) else { return }
         if case .recording = state { return }
         processing = Task {
             defer { processing = nil }
@@ -260,8 +274,46 @@ public final class DictationModel {
             copyResult(result.text, message: "Cleaned again and copied")
         }
     }
+
+    private func expireHistory() {
+        guard let cutoff = settings.retention.cutoff(now: Date()),
+              history.contains(where: { $0.date <= cutoff }) else { return }
+        removeHistory { $0.date <= cutoff }
+    }
+
+    public func deleteHistoryEntry(_ entry: DictationResult) {
+        removeHistory { $0.id == entry.id }
+    }
+
+    private func removeHistory(where remove: (DictationResult) -> Bool) {
+        guard let pipeline else { return }
+        do {
+            let ids = try pipeline.storage.removeHistory(where: remove)
+            history.removeAll { ids.contains($0.id) }
+            if let lastResult, ids.contains(lastResult.id) { self.lastResult = history.first }
+            if !ids.isEmpty { resetSuggestions() }
+            historyError = nil
+        } catch { historyError = error.localizedDescription }
+    }
+
+    private func remember(_ result: DictationResult) {
+        lastResult = result
+        guard saveThisRecording, settings.saveHistory, let pipeline else { return }
+        do {
+            try pipeline.storage.append(result)
+            history.insert(result, at: 0)
+        } catch {
+            historyError = error.localizedDescription
+            state = .failed("Could not save history: " + error.localizedDescription)
+        }
+    }
+
     public func clearHistory() {
-        do { try pipeline?.storage.clearHistory(); history = []; lastResult = nil; resetSuggestions() }
+        do {
+            try pipeline?.storage.clearHistory()
+            saveThisRecording = false
+            history = []; lastResult = nil; historyError = nil; resetSuggestions()
+        }
         catch { state = .failed(error.localizedDescription) }
     }
     public func addDictionaryTerm(_ term: String) {
@@ -388,7 +440,7 @@ public final class DictationModel {
     }
 
     public var readyToRestart: Bool {
-        readyToRead && recording == nil && conversations?.busy != true && devices?.busy != true
+        !editingConversation && readyToRead && recording == nil && conversations?.busy != true && devices?.busy != true
     }
 
     private var isDictating: Bool {
@@ -498,6 +550,7 @@ public final class DictationModel {
             monitor.reset(); return
         }
         do {
+            saveThisRecording = settings.saveHistory
             try capture.start()
             Task { await pipeline.transcriber.refreshAfterIdle() }
             let target = DictationTarget.currentApp()
@@ -533,6 +586,7 @@ public final class DictationModel {
     }
     private func finishRecording() {
         guard case .recording = state, let pipeline else { return }
+        let releasedAt = ContinuousClock.now
         levelTimer?.invalidate(); levelTimer = nil; inputLevel = 0
         do {
             let samples = try capture.stop()
@@ -540,12 +594,13 @@ public final class DictationModel {
             self.recording = nil
             guard AudioCapture.hasAudio(samples) else { recording.cancel(); state = .idle; return }
             recording.append(Array(samples.dropFirst(recording.sampleCount)))
+            recording.flushTail()
             state = .transcribing
             let settings = settings, app = activeApp, pid = activePID, isEdit = activeEdit, targeting = targeting
             self.targeting = nil
             if isEdit {
                 processing = Task {
-                    defer { processing = nil }
+                    defer { recording.cancel(); processing = nil }
                     do {
                         // Capture the target before ASR can yield long enough for the selection to move.
                         guard let selection = await pasteboard.copySelection(pid: pid, userInputCount: { self.monitor.userInputCount }) else {
@@ -562,23 +617,19 @@ public final class DictationModel {
                 return
             }
             processing = Task {
-                defer { processing = nil }
+                defer { recording.cancel(); processing = nil }
                 do {
                     let insertionTarget = await pasteboard.insertionTarget(pid: pid)
                     let context = await CursorContext.read(pid: pid)
                     let target = await targeting?.value
                     let style = target.map(styles.style(for:)) ?? activeStyle
                     try Task.checkCancellation()
-                    guard let result = try await pipeline.process(recording, audioSeconds: Double(samples.count) / 16_000,
+                    guard var result = try await pipeline.process(recording, audioSeconds: Double(samples.count) / 16_000,
                         settings: settings, style: style, app: app, context: context, onCleaning: { self.state = .cleaning }) else {
                         state = .idle; return
                     }
                     try Task.checkCancellation()
-                    lastResult = result
-                    // History failures must not prevent delivery of an existing transcript.
-                    var historyError: String?
-                    do { try pipeline.storage.append(result); history.insert(result, at: 0) }
-                    catch { historyError = error.localizedDescription }
+                    defer { remember(result) }
                     let released = await DictationPasteboard.waitForModifiers()
                     try Task.checkCancellation()
                     guard released else {
@@ -596,6 +647,7 @@ public final class DictationModel {
                     }
                     try Task.checkCancellation()
                     try pasteboard.paste(pasteContext?.joined(result.text) ?? result.text)
+                    result.pasteMs = elapsedMs(since: releasedAt)
                     let bundleID = target?.bundleID ?? NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
                     if settings.readT3Replies, bundleID == T3Code.bundleID { t3Replies.watch(pasted: result.text) }
                     if settings.suggestSpellings, bundleID == T3Code.bundleID, style == .agent {
@@ -603,8 +655,7 @@ public final class DictationModel {
                     }
                     let warning: DictationState? = style == .agent && DictationQuality.ambiguous(result.raw)
                         ? .notice("Check the last instruction before sending") : nil
-                    state = historyError.map { .failed("Pasted, but could not save history: \($0)") }
-                        ?? warning ?? result.fallbackReason.map { .notice($0.notice) } ?? .idle
+                    state = warning ?? result.fallbackReason.map { .notice($0.notice) } ?? .idle
                 } catch { state = .failed(error.localizedDescription) }
             }
         } catch {

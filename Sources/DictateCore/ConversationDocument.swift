@@ -120,7 +120,10 @@ public struct ConversationDocument: Codable, Sendable {
             for turn in turns where turn.start < passage.end && turn.end > passage.start {
                 durations[turn.id, default: 0] += min(passage.end, turn.end) - max(passage.start, turn.start)
             }
-            guard let id = durations.max(by: { $0.value < $1.value })?.key else { return }
+            // A tie gives no evidence for changing a name, especially over crosstalk.
+            guard let longest = durations.values.max() else { return }
+            let candidates = durations.filter { $0.value == longest }
+            guard candidates.count == 1, let id = candidates.keys.first else { return }
             if names[id] == nil { names[id] = "Speaker \(names.count + 1)" }
             passage.speaker = names[id]!
         }

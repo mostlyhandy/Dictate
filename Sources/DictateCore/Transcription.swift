@@ -6,6 +6,7 @@ public actor ParakeetTranscriber {
     private static let timing = Logger(subsystem: "com.mostlyhandy.dictate", category: "Recognition")
     private var loading: Task<AsrManager, any Error>?
     private var inference: Task<RecognitionResult, any Error>?
+    private var outstanding = 0
     private var lastActivity = ContinuousClock.now
     public init() {}
 
@@ -18,7 +19,7 @@ public actor ParakeetTranscriber {
     /// Touch the model after sleep or a long gap, overlapping the first spoken words.
     /// Reuse the inference queue and never repeat while the model is in use.
     public func refreshAfterIdle() async {
-        guard loading != nil, Self.needsRefresh(idle: ContinuousClock.now - lastActivity) else { return }
+        guard loading != nil, outstanding == 0, Self.needsRefresh(idle: ContinuousClock.now - lastActivity) else { return }
         lastActivity = .now
         let start = ContinuousClock.now
         _ = try? await transcribe([Float](repeating: 0, count: 16_000))
@@ -54,6 +55,8 @@ public actor ParakeetTranscriber {
 
     func recognize(_ samples: [Float]) async throws -> RecognitionResult {
         // Core ML awaits can reenter this actor. Explicitly serialize inference, including warmups.
+        outstanding += 1
+        defer { outstanding -= 1; lastActivity = .now }
         let previous = inference
         let queued = ContinuousClock.now
         let task = Task {
@@ -72,7 +75,6 @@ public actor ParakeetTranscriber {
         } onCancel: { task.cancel() }
     }
     private func performTranscription(_ samples: [Float]) async throws -> RecognitionResult {
-        defer { lastActivity = .now }
         let manager = try await manager()
         let start = ContinuousClock.now
         var state = try TdtDecoderState()
@@ -162,7 +164,7 @@ public final class DictationPipeline {
                                text: Self.finish(cleanup.text, style: style), asrMs: raw.milliseconds,
                                cleanupMs: cleanup.milliseconds, fallback: cleanup.fallback, skipped: skipped,
                                firstTokenMs: cleanup.firstTokenMs, app: app, style: style,
-                               fallbackReason: cleanup.reason, trimmedEcho: cleanup.trimmed)
+                               fallbackReason: cleanup.reason, removedEcho: cleanup.trimmed != nil)
     }
 
     private func clean(_ raw: String, style: DictationStyle, context: CursorContext?, learned: Personalization,
@@ -201,7 +203,7 @@ public final class DictationPipeline {
         var result = entry
         result.text = Self.finish(cleanup.text, style: style)
         result.cleanupMs = cleanup.milliseconds; result.firstTokenMs = cleanup.firstTokenMs
-        result.fallback = cleanup.fallback; result.fallbackReason = cleanup.reason; result.trimmedEcho = nil
+        result.fallback = cleanup.fallback; result.fallbackReason = cleanup.reason; result.removedEcho = false
         return result
     }
 

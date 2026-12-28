@@ -3,7 +3,7 @@
 ## Fix a name or recover the original words
 
 - **A name keeps coming out wrong.** Add the spelling you want in **Settings → Dictionary** and press Return. This gives ChatGPT a hint during cleanup. It doesn’t retrain the speech model. New installs start with a neutral dictionary. Upgrades keep your entries.
-- **Cleanup changed what you meant.** Finish dictating, open **Settings → History**, and expand the entry to compare the original transcript with the result. In 0.0.1, hover over the row and use **Copy Raw Transcript**. In the source build, choose **Copy Original**.
+- **Cleanup changed what you meant.** Finish dictating, open **Settings → History**, and expand the entry to compare the original transcript with the result. In 0.0.1, hover over the row and use **Copy Raw Transcript**. In 0.0.2, choose **Copy Original**.
 - **You want to try cleanup again.** With ChatGPT signed in, **Clean Again and Copy** sends the original words to OpenAI without the old cursor context. On success it replaces the revised text in History and copies it. The original transcript stays available.
 
 See [privacy and local data](privacy.md) for what each request includes.
@@ -22,9 +22,9 @@ Agent cleanup checks for changed instructions, conditions, qualifications, known
 
 In **T3 Code**, press **Fn + Option** with no text selected to hear the latest reply. For automatic reading after you dictate a message, enable **Read T3 Replies Aloud** in the Dictate menu. This follows the sent message through the local T3 database. Automatic reading and learning are separate and both start off.
 
-To enable **Learn from T3 corrections**, open **Settings → Dictionary** in the 0.0.1 download or **Settings → Learning** in the [source build](build.md). After dictating into T3 using Agent style, edit the draft and press Return to send. Dictate looks for a matching passage in your latest visible message through local Accessibility. This works independently of where the T3 thread runs. Sending by mouse, a slow render, switching windows or rewriting several parts of a message can prevent a match.
+To enable **Learn from T3 corrections**, open **Settings → Dictionary** in the 0.0.1 download or **Settings → Learning** in 0.0.2. After dictating into T3 using Agent style, edit the draft and press Return to send. Dictate looks for a matching passage in your latest visible message through local Accessibility. This works independently of where the T3 thread runs. Sending by mouse, a slow render, switching windows or rewriting several parts of a message can prevent a match.
 
-The same edit in two distinct messages during a session can produce a suggestion. A badge appears beside **Dictionary** in 0.0.1 or **Learning** in the source build. Review the scope before choosing **Remember**.
+The same edit in two distinct messages during a session can produce a suggestion. A badge appears beside **Dictionary** in 0.0.1 or **Learning** in 0.0.2. Review the scope before choosing **Remember**.
 
 - **Add** saves a spelling as a dictionary word for cleanup. A spelling correction can qualify even if cleanup introduced the error.
 - **Remember** on a pronunciation stores a short recognition error and its corrected name. The error must also appear in the raw transcript. For example, changing “Luminor” to “Luminar” in two photography requests can teach that correction for photography. Rules can also cover development, browser terms or all Agent dictations. A matched rule takes priority over conflicting dictionary hints for that request without editing the dictionary. Corrections apply at word boundaries. Dictate keeps the original transcript and does not retrain the speech model.
@@ -35,6 +35,10 @@ Dictate considers up to twelve recent pastes from the last thirty minutes. Name 
 Approved rules live in `personalization.json` on this Mac. They stay active until you choose **Remove** under Saved Agent Rules. With optional [device sync](devices.md), saved rules and terms also apply on your paired Macs. Cleanup requests include applicable corrected words, your dictionary and approved writing instructions. Pending evidence is never sent for learning.
 
 ## Timing
+
+In 0.0.2, expand an entry in History to see how long it took to dispatch the paste after you released Fn. This includes checking the destination, speech recognition still in progress and any cleanup. The receiving app may take longer to show the result. Older entries and clipboard-only results have no paste time.
+
+A simple, punctuated Agent sentence of up to ten words can skip the network request. Suspected dictionary errors, learned changes, custom rewrites and text in the middle of a sentence can still require cleanup.
 
 After a long idle period, waking the Mac or starting dictation queues a local silent prediction to warm the recognizer. During recording, recognition continues at pauses. Only after release, standalone Agent requests of at least 300 words can run in two parallel passages, or three from 650 words. Splits require sentence boundaries. Each passage and the joined result must pass validation. A single failure preserves the complete raw input. Existing field text, custom rewrites, selected-text edits, messages and email retain a single cleanup. Parallel requests can consume more plan usage.
 

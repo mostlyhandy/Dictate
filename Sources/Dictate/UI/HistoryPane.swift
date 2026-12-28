@@ -5,6 +5,8 @@ struct HistoryPane: View {
     let model: DictationModel
     private var query = SwiftUI.State(initialValue: "")
     private var expanded = SwiftUI.State(initialValue: UUID?.none)
+    private var pendingRetention = SwiftUI.State(initialValue: HistoryRetention?.none)
+    private var deleting = SwiftUI.State(initialValue: DictationResult?.none)
     private var confirmingClear = SwiftUI.State(initialValue: false)
 
     init(model: DictationModel) { self.model = model }
@@ -15,7 +17,23 @@ struct HistoryPane: View {
             $0.text.localizedStandardContains(search) || $0.raw.localizedStandardContains(search)
                 || $0.app?.localizedStandardContains(search) == true
         }
+        @Bindable var model = model
         VStack(spacing: 10) {
+            HStack {
+                Toggle("Save dictation history", isOn: $model.settings.saveHistory)
+                Spacer()
+                Picker("Keep history", selection: Binding(get: { model.settings.retention }, set: { value in
+                    if value == .forever { model.settings.retention = value }
+                    else if value != model.settings.retention { pendingRetention.wrappedValue = value }
+                })) {
+                    ForEach(HistoryRetention.allCases, id: \.self) { Text($0.label).tag($0) }
+                }.fixedSize()
+            }
+            if !model.settings.saveHistory {
+                Text("New dictations won’t be saved. Copy Last still works until you quit. Existing entries follow the selected retention period.")
+                    .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let error = model.historyError { Text(error).foregroundStyle(.red) }
             HStack(spacing: 12) {
                 SettingsSearch(prompt: "Filter by text, original transcript or app", query: query.projectedValue)
                 Button("Clear All…") { confirmingClear.wrappedValue = true }
@@ -29,14 +47,28 @@ struct HistoryPane: View {
             .settingsList()
             .overlay {
                 if model.history.isEmpty {
-                    ContentUnavailableView("No dictations yet", systemImage: "waveform",
-                                           description: Text("Hold Fn, speak and release to dictate."))
+                    ContentUnavailableView(model.settings.saveHistory ? "No dictations yet" : "History saving is off", systemImage: "waveform")
                 } else if matches.isEmpty {
                     ContentUnavailableView.search(text: search)
                 }
             }
         }
         .padding(20)
+        .confirmationDialog("Change history retention?", isPresented: Binding(
+            get: { pendingRetention.wrappedValue != nil },
+            set: { if !$0 { pendingRetention.wrappedValue = nil } }
+        ), titleVisibility: .visible, presenting: pendingRetention.wrappedValue) { value in
+            Button("Keep for \(value.label)", role: .destructive) { model.settings.retention = value }
+        } message: { value in
+            Text("Permanently delete dictations older than \(value.label) now and as they expire on this Mac. Removing entries resets pending suggestions. Conversations and saved rules stay.")
+        }
+        .confirmationDialog("Delete this dictation?", isPresented: Binding(
+            get: { deleting.wrappedValue != nil }, set: { if !$0 { deleting.wrappedValue = nil } }
+        ), titleVisibility: .visible, presenting: deleting.wrappedValue) { entry in
+            Button("Delete Dictation", role: .destructive) { model.deleteHistoryEntry(entry) }
+        } message: { _ in
+            Text("Delete the original and revised text from this Mac’s history and reset pending suggestions. Saved rules stay.")
+        }
         .confirmationDialog("Clear all history?", isPresented: confirmingClear.projectedValue) {
             Button("Clear History", role: .destructive) { model.clearHistory() }
         } message: {
@@ -81,6 +113,8 @@ struct HistoryPane: View {
                     Text(entry.raw).textSelection(.enabled)
                     Text(details(entry)).font(.caption).foregroundStyle(.secondary)
                     HStack {
+                        Button("Delete…", role: .destructive) { deleting.wrappedValue = entry }
+                        Spacer()
                         Button("Copy Original") { model.copyRaw(entry) }
                         Button("Clean Again and Copy") { model.recleanHistoryEntry(entry) }
                     }
@@ -97,9 +131,10 @@ struct HistoryPane: View {
         let seconds = String(format: "%.1f s", entry.audioSeconds)
         let cleanup = entry.skipped ? "cleanup skipped" : "cleanup \(Int(entry.cleanupMs)) ms"
         let fallback = entry.fallback
-            ? " · raw transcript pasted" + (entry.fallbackReason.map { ": \($0.detail)" } ?? "") : ""
-        let trimmed = entry.trimmedEcho.map { " · cut repeated “\($0)”" } ?? ""
+            ? " · used original transcript" + (entry.fallbackReason.map { ": \($0.detail)" } ?? "") : ""
+        let trimmed = entry.removedEcho ? " · removed repeated text" : ""
+        let delivery = entry.pasteMs.map { " · release to paste \(Int($0)) ms" } ?? ""
         let style = entry.style.map { " · \($0.rawValue) style" } ?? ""
-        return "\(seconds) spoken · speech \(Int(entry.asrMs)) ms · \(cleanup)\(fallback)\(trimmed)\(style)"
+        return "\(seconds) spoken · speech \(Int(entry.asrMs)) ms · \(cleanup)\(delivery)\(fallback)\(trimmed)\(style)"
     }
 }

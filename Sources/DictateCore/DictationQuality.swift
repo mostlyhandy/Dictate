@@ -80,7 +80,16 @@ public enum DictationQuality {
     static func risk(raw: String, reply: String, dictionary: [String] = []) -> String? {
         let source = contextual(raw, dictionary: dictionary)
         if ambiguous(source), !ambiguous(reply) { return "rewrote ambiguous approval language" }
-        let before = markers(source), after = markers(reply)
+        // "Yeah, no" can be a refusal. Only overlook it inside a hesitant
+        // first-person aside, with no action or approval elsewhere in the text.
+        let after = markers(reply)
+        var before = markers(source)
+        if before == ["no"], after.isEmpty,
+           let aside = source.firstMatch(of: /(?i)\byeah,?\s+no,\s+(I\s+(?:guess|think))\b/),
+           reply.localizedCaseInsensitiveContains(String(aside.1)),
+           !source.contains(/(?i)\b(?:yes|okay|do it|let['’]s|should|can|please|go for it|send|allow|agree)\b/) {
+            before = []
+        }
         // Repeated false starts are common. Preserve the order of operational words and
         // negations while tolerating conversational restarts elsewhere in a long passage.
         let conversational: Set<String> = ["if", "uncertain", "probably", "before", "after", "only"]
@@ -111,7 +120,18 @@ public enum DictationQuality {
                 return "removed a named target"
             }
         }
-        if quantities(source) != quantities(reply) { return "changed a number or version" }
+        if quantities(source) != quantities(reply) {
+            // Accept a spoken year only in date/title context, never a bare pair
+            // of quantities or a dotted version. Compare all remaining numbers.
+            let expanded = reply.replacing(/\b((?i:in|since|from|year|during|until)|[A-Za-z]+[a-z][A-Z][a-zA-Z]*) (201[0-9])\b(?!\.\d)/) {
+                let teens = ["ten", "eleven", "twelve", "thirteen", "fourteen",
+                             "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+                guard let index = $0.2.last?.wholeNumberValue else { return String($0.0) }
+                return "\($0.1) twenty " + teens[index]
+            }
+            if expanded == reply || !source.contains(/(?i)\btwenty (?:ten|eleven|twelve|\w+teen)\b/) ||
+                quantities(source) != quantities(expanded) { return "changed a number or version" }
+        }
         return nil
     }
 }

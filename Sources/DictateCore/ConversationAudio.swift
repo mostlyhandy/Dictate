@@ -64,6 +64,7 @@ extension AVAudioFile {
 // Both ScreenCaptureKit outputs use presentation time. Allow callbacks to arrive
 // out of order, mixing only a short window and writing the rest straight to disk.
 struct ConversationMix {
+    private static let bufferFrames = 16_000 // One second for out-of-order callbacks.
     private var origin: Double?
     private var offset = 0
     private var pending: [Float] = []
@@ -72,16 +73,26 @@ struct ConversationMix {
         guard seconds.isFinite else { throw DictateError.message("Invalid audio clock.") }
         if origin == nil { origin = seconds }
         let frame = ((seconds - origin!) * 16_000).rounded() - Double(offset)
-        guard frame >= -16_000, frame <= Double(pending.count + 32_000) else {
+        guard frame >= -Double(Self.bufferFrames), frame <= Double(pending.count + 32_000) else {
             throw DictateError.message("Audio sources lost synchronization.")
         }
-        let start = Int(frame)
+        // The second source can start earlier even when its callback arrives later.
+        // Rebase while everything is buffered. Once flushed, never silently drop late audio.
+        if frame < 0 {
+            guard offset == 0 else {
+                throw DictateError.message("Audio arrived too late to mix. Review the saved recording.")
+            }
+            pending.insert(contentsOf: repeatElement(0, count: Int(-frame)), at: 0)
+            origin = seconds
+        }
+        let start = max(0, Int(frame))
         let count = start + samples.count
         if count > pending.count { pending += repeatElement(0, count: count - pending.count) }
-        for i in samples.indices where start + i >= 0 {
+        for i in samples.indices {
             pending[start + i] = min(1, max(-1, pending[start + i] + samples[i]))
         }
-        let ready = max(0, pending.count - 4_800)
+        // Never advance beyond the next contiguous buffer of a source catching up.
+        let ready = max(0, min(pending.count - Self.bufferFrames, count))
         offset += ready
         defer { pending.removeFirst(ready) }
         return Array(pending.prefix(ready))

@@ -72,12 +72,13 @@ struct ConversationEditor: View {
                 .disabled(item.problem != nil && item.duration == 0)
         }
         .task(id: item.id) { await editor.player.load(item) }
-        .onDisappear { editor.player.pause() }
-        .sheet(item: $editor.editing) { line in
+        .onDisappear { editor.player.pause(); model.editingConversation = false }
+        .sheet(item: $editor.editing, onDismiss: { model.editingConversation = false }) { line in
             PassageEditor(line: line, speakers: doc.speakers) { text, name, all in
                 library.edit(item.id, passage: line.id, text: text, speaker: name, all: all)
             }
         }
+        .onChange(of: editor.renaming) { _, active in model.editingConversation = active }
         .alert("Rename conversation", isPresented: $editor.renaming) {
             TextField("Title", text: $editor.title)
             Button("Cancel", role: .cancel) {}
@@ -210,6 +211,7 @@ struct ConversationEditor: View {
             }.buttonStyle(.plain).accessibilityHint("Play from here")
             Button("Edit text or speaker", systemImage: "pencil") {
                 editor.player.pause()
+                model.editingConversation = true
                 editor.editing = line
             }
             .buttonStyle(.borderless).labelStyle(.iconOnly).foregroundStyle(.secondary)

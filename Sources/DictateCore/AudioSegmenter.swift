@@ -85,6 +85,8 @@ public final class RecordingTranscription {
     private let transcriber: ParakeetTranscriber
     private var segmenter = AudioSegmenter()
     private var jobs: [Task<TranscribedSegment, any Error>] = []
+    private var tailStarted: ContinuousClock.Instant?
+    private var lastCompletion: ContinuousClock.Instant?
     private var closed = false
     public private(set) var sampleCount = 0
 
@@ -101,7 +103,8 @@ public final class RecordingTranscription {
     private func enqueue(_ samples: [Float]) {
         guard !samples.isEmpty else { return }
         let transcriber = transcriber
-        jobs.append(Task {
+        jobs.append(Task { [weak self] in
+            defer { self?.lastCompletion = .now }
             try Task.checkCancellation()
             // Silence-only tails need no inference. Keep short spoken tails by padding to Parakeet's minimum.
             guard AudioLevel.rms(samples) >= 0.000_5 else {
@@ -115,10 +118,18 @@ public final class RecordingTranscription {
         })
     }
 
+    // Start recognizing the last phrase while the caller checks the insertion
+    // target. finish() still waits for every segment in recording order.
+    func flushTail() {
+        guard !closed, tailStarted == nil else { return }
+        tailStarted = .now
+        enqueue(segmenter.finish())
+    }
+
     public func finish() async throws -> SegmentedTranscript {
         guard !closed else { throw CancellationError() }
         closed = true
-        let start = ContinuousClock.now
+        let start = tailStarted ?? ContinuousClock.now
         enqueue(segmenter.finish())
         var results: [TranscribedSegment] = []
         do {
@@ -128,7 +139,8 @@ public final class RecordingTranscription {
             }
             jobs = []
             return SegmentedTranscript(text: AudioSegmenter.join(results.map(\.text)),
-                                       milliseconds: elapsedMs(since: start), segments: results)
+                                       milliseconds: max(0, Double(start.duration(to: lastCompletion ?? start) / .seconds(1)) * 1000),
+                                       segments: results)
         } catch { cancel(); throw error }
     }
 

@@ -49,8 +49,7 @@ public struct CleanupFallback: Codable, Equatable, Sendable {
     static func from(_ error: any Error) -> CleanupFallback {
         switch error {
         case DictateError.timeout: CleanupFallback(.timeout, error.localizedDescription)
-        // The refused reply is kept: without it, a rejection can't be diagnosed afterwards.
-        case let rejection as Cleanup.Rejection: CleanupFallback(.rejected, "\(rejection.reason); reply: \(rejection.reply)")
+        case let rejection as Cleanup.Rejection: CleanupFallback(.rejected, rejection.reason)
         case let failure as ChatGPTCleaner.HTTPFailure:
             CleanupFallback(failure.status == 429 ? .usageLimit : .chatGPT, failure.localizedDescription)
         default: CleanupFallback(.failed, error.localizedDescription)
@@ -65,7 +64,13 @@ public enum Cleanup {
         let pattern = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/
         let spoken = transcript.matches(of: pattern).map { String($0.output).replacingOccurrences(of: "’", with: "'") }
         let words = spoken.map { $0.lowercased() }
-        guard !words.isEmpty, words.count <= 6 else { return false }
+        guard !words.isEmpty, words.count <= 10 else { return false }
+        if words.count > 6 {
+            // Only expand the shortcut for already punctuated, single-sentence English.
+            guard transcript.contains(/^[A-Z][A-Za-z '’]*[.?!]$/),
+                  !transcript.contains(/(?i)\b(?:you know|i guess|kind of|sort of|like|actually|wait|instead|well|so|yeah|no|okay|wanna|gonna|before|after|if|unless|until|only|maybe|full (?:send|stop))\b/),
+                  !DictationQuality.ambiguous(transcript) else { return false }
+        }
         let fillers: Set<String> = ["um", "uh", "er", "ah", "hmm", "sorry"]
         guard !words.contains(where: fillers.contains) else { return false }
         guard !words.contains(where: numberWords.contains) else { return false }
@@ -202,8 +207,8 @@ public enum Cleanup {
         if let context {
             let field = runs(words(context.before)).union(runs(words(context.after)))
             let said = runs(spoken)
-            if let copied = runs(replied).first(where: { field.contains($0) && !said.contains($0) }) {
-                return "reply repeats the text around the cursor (\"\(copied)\")"
+            if runs(replied).contains(where: { field.contains($0) && !said.contains($0) }) {
+                return "reply repeats the text around the cursor"
             }
         }
         if spoken.count >= coverageMinimumWords {
@@ -218,7 +223,6 @@ public enum Cleanup {
 
     struct Rejection: LocalizedError {
         let reason: String
-        let reply: String
         var errorDescription: String? { "Rejected cleanup: \(reason)" }
     }
 
@@ -313,16 +317,15 @@ public enum Cleanup {
             if case .dictation(let context, let agent, let dictionary, let aliases) = check {
                 // Trim first, then judge what would be pasted: a reply with the field echoed after his
                 // words is his words once the echo is cut.
-                let reply = text
                 if let context {
                     (text, trimmed) = trimmingEchoedEdges(of: text, raw: raw, context: context)
                     text = startingSentence(text, raw: raw, context: context)
                 }
                 // Judge the spelling that will be pasted, even if cleanup undid an approved correction.
                 if agent { text = Personalization.restoring(aliases, in: text) }
-                if let reason = rejection(of: text, raw: raw, context: context) { throw Rejection(reason: reason, reply: reply) }
+                if let reason = rejection(of: text, raw: raw, context: context) { throw Rejection(reason: reason) }
                 if agent, let reason = DictationQuality.risk(raw: raw, reply: text, dictionary: dictionary) {
-                    throw Rejection(reason: reason, reply: reply)
+                    throw Rejection(reason: reason)
                 }
             }
             return CleanupResult(text: text, milliseconds: elapsedMs(since: start), fallback: false,
