@@ -39,7 +39,9 @@ struct StylesPane: View {
         .confirmationDialog("Restore default styles?", isPresented: confirmingRestore.projectedValue) {
             Button("Restore Defaults", role: .destructive) { model.updateStyles { $0 = .defaults } }
         } message: {
-            Text("This replaces all your app rules, wording, tone and style instructions, including changes on paired Macs.")
+            Text(Installation.current.isPreview
+                ? "This replaces Preview’s app rules, wording, tone and style instructions on this Mac."
+                : "This replaces all your app rules, wording, tone and style instructions, including changes on paired Macs.")
         }
     }
 

@@ -124,8 +124,10 @@ public struct DictateStorage: Sendable {
     public var historyURL: URL { directory.appending(path: "history.jsonl") }
     public var stylesURL: URL { directory.appending(path: "styles.json") }
     public init() throws {
-        try self.init(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: Installation.current.supportPath))
+        try self.init(directory: Installation.current.directory)
     }
+    /// Looking at the other installation must never create a profile or fill in missing files.
+    init(existing directory: URL) { self.directory = directory }
     init(directory: URL) throws {
         self.directory = directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

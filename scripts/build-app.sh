@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:---install}"
-if [[ $# -gt 1 || ! "$mode" =~ ^--(install|stage|personal|official)$ ]]; then
-    echo "Usage: scripts/build-app.sh [--stage|--personal|--official]" >&2
+if [[ $# -gt 1 || ! "$mode" =~ ^--(install|stage|personal|preview|official)$ ]]; then
+    echo "Usage: scripts/build-app.sh [--stage|--personal|--preview|--official]" >&2
     exit 2
 fi
 
@@ -47,7 +47,23 @@ sign=(--force --sign "$identity")
 if [[ "$identity" != "-" ]]; then
     sign+=(--keychain "$HOME/Library/Keychains/login.keychain-db" --options runtime --timestamp)
 fi
-if [[ "$mode" == --personal ]]; then
+if [[ "$mode" == --preview ]]; then
+    plutil -replace CFBundleIdentifier -string com.mostlyhandy.dictate.preview "$info"
+    plutil -replace CFBundleName -string "Dictate Preview" "$info"
+    plutil -insert CFBundleDisplayName -string "Dictate Preview" "$info"
+    plutil -insert CFBundleIconFile -string Preview.icns "$info"
+    plutil -insert DictatePreviewRevision -string "$(git rev-parse --short=10 HEAD)" "$info"
+    plutil -replace NSMicrophoneUsageDescription -string "Dictate Preview uses your microphone for dictation and conversations you choose to record." "$info"
+    icons="$stage/Preview.iconset"
+    mkdir "$icons"
+    sips -s format png scripts/Preview.svg --out "$stage/icon.png" >/dev/null
+    for size in 16 32 128 256 512; do
+        sips -Z "$size" "$stage/icon.png" --out "$icons/icon_${size}x${size}.png" >/dev/null
+        sips -Z "$((size * 2))" "$stage/icon.png" --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$icons" -o "$resources/Preview.icns"
+    rm -rf "$icons" "$stage/icon.png"
+elif [[ "$mode" == --personal ]]; then
     codesign --verify --deep --strict "$installed"
     id="$(plutil -extract CFBundleIdentifier raw "$installed/Contents/Info.plist")"
     [[ "$id" == *.dictate && "$id" != com.mostlyhandy.dictate ]] || exit 1
@@ -90,6 +106,8 @@ if [[ "$mode" == --install ]]; then
 elif [[ "$mode" == --official ]]; then
     mkdir -p build/official
     destination="$PWD/build/official/Dictate.app"
+elif [[ "$mode" == --preview ]]; then
+    destination="$PWD/build/Dictate Preview.app"
 else
     destination="$PWD/build/Dictate.app"
 fi

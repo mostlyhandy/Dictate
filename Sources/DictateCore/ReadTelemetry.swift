@@ -146,8 +146,7 @@ public final class ReadTelemetry: Sendable {
     private let logger = Logger(subsystem: "com.mostlyhandy.dictate", category: "Reader")
 
     public static var defaultURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: Installation.current.supportPath).appending(path: "read-diagnostics.jsonl")
+        Installation.current.directory.appending(path: "read-diagnostics.jsonl")
     }
 
     public init(fileURL: URL = ReadTelemetry.defaultURL, maxBytes: Int = 1_048_576) {

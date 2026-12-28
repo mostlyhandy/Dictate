@@ -14,7 +14,23 @@ Follow the [setup instructions](../README.md#get-started) for the Globe key and 
 
 The script stages the app in `build/` and signs it locally with an ad hoc signature unless you set `DICTATE_SIGN_IDENTITY` to your Developer ID Application identity. macOS may ask you to grant permissions again after a rebuild.
 
-Local builds share the official download’s data folder and Keychain services. Back up your data before switching builds. Use a separate macOS user for experiments with untrusted changes.
+The default local build shares the official download’s data folder and Keychain services. Back up your data before switching builds.
+
+## Test a feature in Dictate Preview
+
+From a trusted checkout, run `scripts/build-app.sh --preview`. Copy `build/Dictate Preview.app` to your Applications folder alongside Dictate. Preview has a purple icon and a flask in the menu bar. **Settings → Preview** shows the build revision. Rebuild to update it.
+
+Preview uses separate settings, history, recordings, Keychain entries and a local profile. It shares downloaded speech models. It has no device sync or automatic updater. It runs as your macOS user, so use a disposable Mac for untrusted code.
+
+1. Open Preview. Give it Microphone and Accessibility access separately if you want to dictate. ChatGPT sign-in is optional and separate.
+2. Only one app takes new Fn shortcuts. When both are open, regular Dictate takes priority. In 0.0.3, finish your work and choose **Quit Dictate** from the waveform menu. Preview takes over automatically. Quitting the Mac that hosts sync pauses exchanges until Dictate reopens.
+3. To go back, choose **Switch to Dictate** from the flask menu. Builds with the switch command can open a companion signed by the same Developer ID team in your user or system Applications folder. For an ad hoc build, quit the active app and open the other from Finder.
+
+### Copy selected changes
+
+With regular Dictate closed, open **Settings → Preview**. Choose **Review…** beside **Import from Dictate** to copy dictionary terms, saved rules and styles. Check replacements and custom instructions before importing. Choose **Review…** beside **Send to Dictate** to add selected terms and saved rules back. Conflicting rules, styles, deletions and pending suggestions never go back. Additions can sync to paired Macs and be used for ChatGPT cleanup. Each app keeps its latest recovery copy under `Devices/previous-profile.json` in its own data folder.
+
+For a one-time copy of the whole approved profile, run `"build/Dictate Preview.app/Contents/MacOS/Dictate" --seed-preview` before first launch. This refuses to replace an existing Preview profile. The two folders are `~/Library/Application Support/Mostly Handy/Dictate` and `~/Library/Application Support/Mostly Handy/Dictate Preview`.
 
 ## Which settings do I have?
 

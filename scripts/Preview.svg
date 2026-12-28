@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <defs>
+  <linearGradient id="base" x1="0.08" y1="0" x2="0.9" y2="1">
+   <stop stop-color="#b991ff"/><stop offset="0.35" stop-color="#8749ed"/><stop offset="0.72" stop-color="#5232cc"/><stop offset="1" stop-color="#252785"/>
+  </linearGradient>
+  <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#dedbff"/></linearGradient>
+  <linearGradient id="star" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#e2fdff"/><stop offset="1" stop-color="#71f5fc"/></linearGradient>
+ </defs>
+ <rect x="100" y="119" width="824" height="824" rx="191" fill="#221443" fill-opacity="0.14"/>
+ <rect x="100" y="100" width="824" height="824" rx="191" fill="url(#base)" stroke="#6335ca" stroke-width="3"/>
+ <rect x="106" y="106" width="812" height="812" rx="187" fill="none" stroke="white" stroke-opacity="0.25" stroke-width="6"/>
+ <path d="M237 493v92 M347 376v326 M457 283v508 M567 417v240 M677 495v94 M787 466v149" fill="none" stroke="#361887" stroke-opacity="0.26" stroke-width="68" stroke-linecap="round"/>
+ <path d="M237 479v92 M347 362v326 M457 269v508 M567 403v240 M677 481v94 M787 452v149" fill="none" stroke="url(#ink)" stroke-width="68" stroke-linecap="round"/>
+ <path d="M690 199 Q703 199 706 222 C719 285 741 303 801 315 Q828 322 802 339 C734 351 720 365 706 428 Q693 462 680 429 C666 366 645 350 586 338 Q554 326 587 314 C651 301 666 283 679 221 Q682 199 690 199" fill="url(#star)"/>
+</svg>
