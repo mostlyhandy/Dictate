@@ -5,24 +5,23 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Dictate</title>
         <sparkle:bundleIdentifier>com.mostlyhandy.dictate</sparkle:bundleIdentifier>
         <item>
-            <title>0.0.2</title>
-            <pubDate>Mon, 28 Dec 2026 13:18:17 -0600</pubDate>
-            <sparkle:version>3</sparkle:version>
-            <sparkle:shortVersionString>0.0.2</sparkle:shortVersionString>
+            <title>0.0.3</title>
+            <pubDate>Mon, 28 Dec 2026 14:38:09 -0600</pubDate>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>0.0.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[**Alpha.** This update adds searchable settings, a conversation editor and more control over what Dictate keeps.
+            <description sparkle:format="markdown"><![CDATA[**Alpha.** The first dictation after an update should be faster. Dictate can now transcribe while your Mac prepares the speech model for the Neural Engine. This briefly uses more memory. A new install still needs to download the model.
 
-- Record a conversation with your microphone and optionally include system audio. Import a recording, follow the transcript during playback, edit passages, label speakers and export subtitles.
-- In Settings → History, turn saving off, delete a single dictation or keep entries for 24 hours, 7 days or 30 days. Existing history stays until you choose to remove it. New entries omit rejected cleanup replies and text trimmed from the cursor.
-- More short requests stay local. Recognition can finish while Dictate checks where to paste. Expand a history entry to see the time from releasing Fn to sending the paste command.
-- Agent cleanup handles more spoken years and conversational asides. Check names, numbers and instructions before sending. Speaker labels can be wrong, especially when people talk over each other.
+In Conversations, Dictate checks permission before you record system audio. If you prefer to record just your microphone, leave **Include system audio** off.
 
-Finish recordings and save edits before updating. If an update pauses, finish your work and choose Check for Updates again. Keep a backup of important recordings and profiles. If a transcript is interrupted, select the saved conversation and choose Transcribe on This Mac.]]></description>
-            <enclosure url="https://github.com/mostlyhandy/Dictate/releases/download/v0.0.2-alpha/Dictate-0.0.2-arm64.zip" length="7089999" type="application/octet-stream" sparkle:edSignature="XHsVzKJDzFoSdP5PS2elHeD+O/k8ywGlKkN4r0mT9H0+CvrBJxDB6uVAah0VKrJ2Dukk3Gfwcy6AQ3l1kSEJAw=="></enclosure>
+If **Start Recording** stays dimmed after you allow system audio, click **Cancel**, choose **Quit Dictate** from the menu bar, then reopen Dictate and try again.
+
+Finish recordings and save edits before updating. If the update pauses, finish your work and choose **Check for Updates…** again.]]></description>
+            <enclosure url="https://github.com/mostlyhandy/Dictate/releases/download/v0.0.3-alpha/Dictate-0.0.3-arm64.zip" length="7105699" type="application/octet-stream" sparkle:edSignature="ecA0COELnVTE+F1Op2BCXzoJQoe+Chf6DJKgSePm5YpLRPGMN+uOFAHLPXzXENp+QecsEBnyA6yxmD3DAwywDg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ZMwLUeX9SGtzs9qQCd8nUkoz6kSzqT+OnENysFY50riKUKkaLPHT3KhozesITCJHJJllb6W+282dI2lUX8glCw==
-length: 2502
+edSignature: tcc0kHdoZT7k2yFW6lJvlKqYV2q/Wea47Ec10NTtvRVW2tjpfAoFS/69pmVEQM+5vGRDQn4Gsm5M088a+F+OCA==
+length: 1985
 -->
