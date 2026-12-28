@@ -17,7 +17,7 @@ struct ConversationsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            sidebar.frame(width: 248)
+            sidebar.frame(width: 264)
             Divider()
             VStack(spacing: 0) {
                 if let activity = library.activity {
@@ -63,51 +63,70 @@ struct ConversationsView: View {
             (!favorites.wrappedValue || $0.document.favorite) && $0.matches(query.wrappedValue)
         }
         return VStack(spacing: 0) {
-            HStack {
-                Button("Record…", systemImage: "record.circle.fill") { setup.wrappedValue = true }
-                    .buttonStyle(.borderedProminent).tint(.red)
-                Spacer()
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Library").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    Text(matches.count == 1 ? "1 recording" : "\(matches.count) recordings")
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
                 Button("Import…", systemImage: "square.and.arrow.down", action: importFile)
-            }.padding(14).disabled(library.busy)
-            HStack {
+                    .labelStyle(.iconOnly).buttonStyle(.plain).font(.title3)
+                    .frame(width: 28, height: 28).help("Import audio or video")
+                Button { setup.wrappedValue = true } label: {
+                    Label {
+                        Text("Record…")
+                    } icon: {
+                        Image(systemName: "record.circle.fill").foregroundStyle(.red)
+                    }
+                }.fixedSize()
+            }
+            .disabled(library.busy)
+            .padding(.horizontal, 16).padding(.vertical, 18)
+
+            HStack(spacing: 8) {
                 SettingsSearch(prompt: "Search library", query: query.projectedValue)
                 Toggle("Favorites", systemImage: favorites.wrappedValue ? "star.fill" : "star",
                        isOn: favorites.projectedValue)
                     .toggleStyle(.button).labelStyle(.iconOnly).help("Show favorites only")
-            }.padding(.horizontal, 12).padding(.bottom, 10)
+            }.padding(.horizontal, 16).padding(.bottom, 16)
+            Divider()
             List(matches, selection: Binding(get: { library.selection }, set: { id in
                 if let item = library.items.first(where: { $0.id == id }) { library.select(item) }
             })) { item in
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text(item.title).font(.headline).lineLimit(1)
-                        if item.document.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
-                    }
-                    HStack {
-                        Text(item.date, format: .dateTime.month().day().hour().minute())
-                        Spacer()
-                        Text(Passage.time(item.duration)).monospacedDigit()
-                    }.font(.caption).foregroundStyle(.secondary)
-                    if let peaks = item.document.waveform, !peaks.isEmpty {
-                        Canvas { context, size in
-                            let step = size.width / Double(peaks.count)
-                            for i in stride(from: 0, to: peaks.count, by: 3) {
-                                let height = max(1, CGFloat(peaks[i]) * size.height)
-                                let rect = CGRect(x: Double(i) * step, y: (size.height - height) / 2, width: 1.5, height: height)
-                                context.fill(Path(rect), with: .foreground)
-                            }
-                        }.frame(height: 16).opacity(0.55).accessibilityHidden(true)
-                    }
-                    if library.processing == item.id { Text("Processing…").font(.caption) }
-                    else if library.recording == item.id { Text("Recording").font(.caption) }
-                    else if item.document.passages.isEmpty { Text("Audio only").font(.caption) }
-                }.padding(.vertical, 6)
+                recordingRow(item)
             }
-            .listStyle(.sidebar).disabled(library.isRecording)
+            .listStyle(.inset).scrollContentBackground(.hidden)
+            .disabled(library.isRecording)
             .overlay {
                 if matches.isEmpty && !library.items.isEmpty { Text("No matches").foregroundStyle(.secondary) }
             }
         }.background(.bar)
+    }
+
+    private func recordingRow(_ item: Conversation) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                if item.document.favorite {
+                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                        .accessibilityLabel("Favorite")
+                }
+            }
+            HStack(spacing: 8) {
+                Text(item.date, format: .dateTime.month().day().hour().minute()).lineLimit(1)
+                Spacer(minLength: 0)
+                if let peaks = item.document.waveform, !peaks.isEmpty {
+                    ConversationWaveform(peaks: peaks, progress: 0)
+                        .frame(width: 46, height: 18).accessibilityHidden(true)
+                }
+                Text(Passage.time(item.duration)).monospacedDigit().fixedSize()
+            }.font(.callout).foregroundStyle(.secondary)
+            if library.processing == item.id { Text("Processing…").font(.caption) }
+            else if library.recording == item.id { Text("Recording").font(.caption) }
+            else if item.document.passages.isEmpty { Text("Audio only").font(.caption) }
+        }.padding(.vertical, 9).help(item.title)
     }
 
     private func importFile() {

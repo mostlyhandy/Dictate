@@ -38,7 +38,6 @@ struct ConversationEditor: View {
         @Bindable var editor = editor
         VStack(spacing: 0) {
             header
-            Divider()
             if let problem = item.problem {
                 ContentUnavailableView("Couldn’t open transcript", systemImage: "exclamationmark.triangle",
                                        description: Text(problem))
@@ -64,7 +63,8 @@ struct ConversationEditor: View {
                         Toggle("Review uncertain words", systemImage: "exclamationmark.bubble", isOn: $editor.review)
                             .toggleStyle(.button).labelStyle(.iconOnly).help("Show passages with uncertain words")
                     }
-                }.padding(.horizontal, 20).padding(.vertical, 12)
+                }.frame(minHeight: 28).padding(.horizontal, 24).padding(.bottom, 16)
+                Divider()
                 if editor.notes { notes } else { transcript }
             }
             Divider()
@@ -109,12 +109,18 @@ struct ConversationEditor: View {
     }
 
     private var header: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.title).font(.title2.bold()).lineLimit(1).help(item.title)
+                Text(item.title).font(.title.bold()).lineLimit(1).help(item.title)
+                    .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 6) {
                     Text(item.date, format: .dateTime.month().day().year().hour().minute())
-                    if !doc.speakers.isEmpty { Text("·  \(doc.speakers.count) speaker labels") }
+                    Text("·")
+                    Text(Passage.time(item.duration)).monospacedDigit()
+                    if !doc.speakers.isEmpty {
+                        Text("·")
+                        Text(doc.speakers.count == 1 ? "1 speaker" : "\(doc.speakers.count) speakers")
+                    }
                 }.font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
@@ -126,7 +132,7 @@ struct ConversationEditor: View {
                     Button("\(format.label) (.\(format.rawValue))…") { export(format) }
                 }
                 if doc.stale { Text("Outdated notes won’t be exported.") }
-            }.disabled(doc.passages.isEmpty || item.problem != nil)
+            }.disabled(doc.passages.isEmpty || item.problem != nil).help("Export transcript")
             Menu("More", systemImage: "ellipsis.circle") {
                 Button("Rename…") { editor.title = item.title; editor.renaming = true }.disabled(item.problem != nil)
                 Button("Show Audio in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.audio]) }
@@ -143,13 +149,14 @@ struct ConversationEditor: View {
                 }
                 Divider()
                 Button("Move to Trash…", role: .destructive) { editor.deleting = true }.disabled(library.processing == item.id)
-            }
+            }.help("More actions")
         }
-        .labelStyle(.iconOnly).menuStyle(.borderlessButton).buttonStyle(.plain)
-        .padding(.horizontal, 20).padding(.vertical, 16)
+        .labelStyle(.iconOnly).menuIndicator(.hidden).controlSize(.large)
+        .padding(.horizontal, 24).padding(.vertical, 18)
     }
 
     private var transcript: some View {
+        let speakers = doc.speakers
         let active = doc.passages.last { $0.start <= editor.player.position }?.id
         let matches = doc.passages.filter {
             (!editor.review || !$0.uncertain.isEmpty) &&
@@ -157,11 +164,12 @@ struct ConversationEditor: View {
         }
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 4) {
+                LazyVStack(spacing: 2) {
                     ForEach(matches) { line in
-                        passage(line, active: line.id == active).id(line.id)
+                        passage(line, active: line.id == active, speakers: speakers).id(line.id)
                     }
-                }.padding(.horizontal, 12).padding(.bottom, 14)
+                }.padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: 820)
+                    .frame(maxWidth: .infinity)
             }
             .overlay {
                 if matches.isEmpty { Text("No matching passages").foregroundStyle(.secondary) }
@@ -175,38 +183,43 @@ struct ConversationEditor: View {
         }
     }
 
-    private func speakerColor(_ name: String) -> Color {
-        let colors: [Color] = [.accentColor, .teal, .purple, .indigo, .pink]
-        return colors[(doc.speakers.firstIndex(of: name) ?? 0) % colors.count]
-    }
-
-    private func passage(_ line: Passage, active: Bool) -> some View {
+    private func passage(_ line: Passage, active: Bool, speakers: [String]) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Button {
                 editor.player.seek(line.start, play: true)
             } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(line.timestamp).monospacedDigit().foregroundStyle(active ? Color.accentColor : .secondary)
-                    VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
                         if !line.speaker.isEmpty {
-                            Text(line.speaker).font(.callout.bold())
-                                .foregroundStyle(speakerColor(line.speaker))
+                            let colors: [Color] = [.accentColor, .teal, .purple, .indigo, .pink]
+                            let index = speakers.firstIndex(of: line.speaker) ?? 0
+                            Circle().fill(colors[index % colors.count]).frame(width: 8, height: 8)
+                            Text(line.speaker).font(.headline).lineLimit(1)
                         }
-                        Text(line.text).font(.system(size: 15)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-                        if !line.uncertain.isEmpty {
-                            Label("Check \(line.uncertain.joined(separator: ", "))", systemImage: "exclamationmark.bubble")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.contentShape(Rectangle())
+                        Text(line.timestamp).font(.callout.monospacedDigit())
+                            .foregroundStyle(active ? Color.accentColor : .secondary).fixedSize()
+                    }
+                    Text(line.text).font(.system(size: 16)).lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !line.uncertain.isEmpty {
+                        Label("Check \(line.uncertain.joined(separator: ", "))", systemImage: "exclamationmark.bubble")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityHint("Play from here")
             Button("Edit text or speaker", systemImage: "pencil") {
                 editor.player.pause()
                 editor.editing = line
-            }.buttonStyle(.borderless).labelStyle(.iconOnly).disabled(locked).help("Edit text or speaker")
+            }
+            .buttonStyle(.borderless).labelStyle(.iconOnly).foregroundStyle(.secondary)
+            .disabled(locked).help("Edit text or speaker")
         }
-        .padding(12)
-        .background(active ? Color.accentColor.opacity(0.1) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .background(active ? Color.accentColor.opacity(0.09) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(alignment: .leading) {
+            if active { Capsule().fill(.tint).frame(width: 3).padding(.vertical, 10) }
+        }
         .contextMenu {
             Button("Copy Passage") {
                 NSPasteboard.general.clearContents()
@@ -235,20 +248,27 @@ struct ConversationEditor: View {
                     Text(doc.stale ? "Transcript changed. Refresh these notes before sharing." : "\(provider) · Select a point to hear its source.")
                         .foregroundStyle(doc.stale ? Color.orange : .secondary)
                 }
-                ForEach(doc.notes) { note in
-                    if let line = doc.passages.first(where: { $0.id == note.source }) {
-                        Button {
-                            editor.focus = line.id
-                            editor.query = ""
-                            editor.review = false
-                            editor.notes = false
-                            editor.player.seek(line.start, play: true)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("\(note.category)  ·  \(line.timestamp)").font(.callout.bold()).foregroundStyle(.tint)
-                                Text(note.text).fixedSize(horizontal: false, vertical: true)
-                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                let categories = doc.notes.reduce(into: [String]()) { names, note in
+                    if !names.contains(note.category) { names.append(note.category) }
+                }
+                ForEach(categories, id: \.self) { category in
+                    Text(category).font(.title3.bold()).padding(.top, 6).accessibilityAddTraits(.isHeader)
+                    ForEach(doc.notes.filter { $0.category == category }) { note in
+                        if let line = doc.passages.first(where: { $0.id == note.source }) {
+                            Button {
+                                editor.focus = line.id
+                                editor.query = ""
+                                editor.review = false
+                                editor.notes = false
+                                editor.player.seek(line.start, play: true)
+                            } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    Text(line.timestamp).font(.callout.monospacedDigit()).foregroundStyle(.tint)
+                                    Text(note.text).font(.system(size: 15)).lineSpacing(3)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityHint("Play source passage")
+                        }
                     }
                 }
                 if !item.oldSummary.isEmpty {
@@ -256,7 +276,7 @@ struct ConversationEditor: View {
                     Text("Original ChatGPT summary").font(.headline)
                     Text(item.oldSummary).textSelection(.enabled)
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+            }.frame(maxWidth: 820, alignment: .leading).padding(24)
         }
     }
 
@@ -308,7 +328,10 @@ private struct PassageEditor: View {
             if failed.wrappedValue {
                 Text("Couldn’t save. Copy your text before closing this editor.").foregroundStyle(.red)
             }
-            TextEditor(text: text.projectedValue).font(.body).frame(height: 110).border(.quaternary)
+            TextEditor(text: text.projectedValue).font(.system(size: 15)).lineSpacing(3)
+                .scrollContentBackground(.hidden).frame(height: 110).padding(8)
+                .background(.background, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
