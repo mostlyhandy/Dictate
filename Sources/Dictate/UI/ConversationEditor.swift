@@ -276,7 +276,7 @@ struct ConversationEditor: View {
                     Text("Original ChatGPT summary").font(.headline)
                     Text(item.oldSummary).textSelection(.enabled)
                 }
-            }.frame(maxWidth: 820, alignment: .leading).padding(24)
+            }.padding(24).frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity)
         }
     }
 

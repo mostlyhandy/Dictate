@@ -70,18 +70,19 @@ struct ConversationsView: View {
                         .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Button("Import…", systemImage: "square.and.arrow.down", action: importFile)
-                    .labelStyle(.iconOnly).buttonStyle(.plain).font(.title3)
-                    .frame(width: 28, height: 28).help("Import audio or video")
+                Button(action: importFile) {
+                    Label("Import…", systemImage: "square.and.arrow.down")
+                        .labelStyle(.iconOnly).font(.title3)
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(library.busy).help("Import audio or video")
                 Button { setup.wrappedValue = true } label: {
                     Label {
                         Text("Record…")
                     } icon: {
                         Image(systemName: "record.circle.fill").foregroundStyle(.red)
                     }
-                }.fixedSize()
+                }.fixedSize().disabled(library.busy)
             }
-            .disabled(library.busy)
             .padding(.horizontal, 16).padding(.vertical, 18)
 
             HStack(spacing: 8) {
@@ -115,14 +116,14 @@ struct ConversationsView: View {
                 }
             }
             HStack(spacing: 8) {
-                Text(item.date, format: .dateTime.month().day().hour().minute()).lineLimit(1)
+                Text(item.date, format: .dateTime.month().day().hour().minute()).lineLimit(1).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 if let peaks = item.document.waveform, !peaks.isEmpty {
                     ConversationWaveform(peaks: peaks, progress: 0)
                         .frame(width: 46, height: 18).accessibilityHidden(true)
                 }
-                Text(Passage.time(item.duration)).monospacedDigit().fixedSize()
-            }.font(.callout).foregroundStyle(.secondary)
+                Text(Passage.time(item.duration)).monospacedDigit().fixedSize().foregroundStyle(.secondary)
+            }.font(.callout)
             if library.processing == item.id { Text("Processing…").font(.caption) }
             else if library.recording == item.id { Text("Recording").font(.caption) }
             else if item.document.passages.isEmpty { Text("Audio only").font(.caption) }

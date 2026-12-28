@@ -70,25 +70,13 @@ struct PlaybackBar: View {
                 waveform
                 Text(Passage.time(item.duration)).foregroundStyle(.secondary)
             }.font(.callout.monospacedDigit())
-            ZStack {
-                HStack(spacing: 10) {
-                    Picker("Speed", selection: $player.speed) {
-                        ForEach([Float(0.75), 1, 1.25, 1.5, 2], id: \.self) { speed in
-                            Text("\(speed.formatted())×").tag(speed)
-                        }
-                    }.labelsHidden().frame(width: 78).help("Playback speed")
-                    Spacer()
-                    Button("Toggle bookmark", systemImage: "bookmark") { bookmark(player.position) }
-                        .help("Add or remove bookmark here")
-                    Menu {
-                        if item.document.bookmarks.isEmpty { Text("No bookmarks") }
-                        ForEach(item.document.bookmarks, id: \.self) { time in
-                            Button(Passage.time(time)) { player.seek(time, play: true) }
-                        }
-                    } label: {
-                        Label("Bookmarks", systemImage: "list.bullet")
-                    }.fixedSize().help("Jump to a bookmark")
-                }
+            HStack(spacing: 12) {
+                Picker("Speed", selection: $player.speed) {
+                    ForEach([Float(0.75), 1, 1.25, 1.5, 2], id: \.self) { speed in
+                        Text("\(speed.formatted())×").tag(speed)
+                    }
+                }.labelsHidden().frame(width: 78).help("Playback speed")
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 18) {
                     Button("Back ten seconds", systemImage: "gobackward.10") { player.seek(player.position - 10) }
                         .help("Back ten seconds")
@@ -101,6 +89,18 @@ struct PlaybackBar: View {
                     Button("Forward ten seconds", systemImage: "goforward.10") { player.seek(player.position + 10) }
                         .help("Forward ten seconds")
                 }.font(.system(size: 19, weight: .medium)).buttonStyle(.plain)
+                HStack(spacing: 10) {
+                    Button("Toggle bookmark", systemImage: "bookmark") { bookmark(player.position) }
+                        .help("Add or remove bookmark here")
+                    Menu {
+                        if item.document.bookmarks.isEmpty { Text("No bookmarks") }
+                        ForEach(item.document.bookmarks, id: \.self) { time in
+                            Button(Passage.time(time)) { player.seek(time, play: true) }
+                        }
+                    } label: {
+                        Label("Bookmarks", systemImage: "list.bullet")
+                    }.fixedSize().help("Jump to a bookmark")
+                }.frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
             }.labelStyle(.iconOnly)
         }.padding(.horizontal, 24).padding(.vertical, 14).background(.bar)
     }
@@ -147,6 +147,8 @@ struct ConversationWaveform: View {
             guard !peaks.isEmpty else { return }
             let count = min(peaks.count, max(1, Int(size.width / 3)))
             let step = size.width / CGFloat(count)
+            var unplayed = context
+            unplayed.opacity = 0.45
             for i in 0..<count {
                 let range = (i * peaks.count / count)..<((i + 1) * peaks.count / count)
                 let value = peaks[range].reduce(0, +) / Float(range.count)
@@ -154,8 +156,12 @@ struct ConversationWaveform: View {
                 let center = (CGFloat(i) + 0.5) * step
                 let width = min(3, step * 0.62)
                 let rect = CGRect(x: center - width / 2, y: (size.height - height) / 2, width: width, height: height)
-                let color: Color = center < progress * size.width ? .accentColor : .secondary.opacity(0.65)
-                context.fill(Path(roundedRect: rect, cornerRadius: width / 2), with: .color(color))
+                let bar = Path(roundedRect: rect, cornerRadius: width / 2)
+                if center < progress * size.width {
+                    context.fill(bar, with: .color(.accentColor))
+                } else {
+                    unplayed.fill(bar, with: .foreground)
+                }
             }
         }
     }
