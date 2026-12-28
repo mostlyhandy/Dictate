@@ -8,7 +8,7 @@ Open **Conversations…** from the menu bar. Ask everyone before recording or sh
 
 Choose **Record…**, pick a microphone and start recording. **Include system audio** starts off for every recording. Turning it on records audio from other apps, including calls and notifications. macOS may ask for Screen & System Audio Recording permission. Dictate requests only audio outputs from ScreenCaptureKit and saves a single mixed audio track. Headphones help avoid echo.
 
-In the source build, choose **Allow System Audio…** if it appears. Enable Dictate under **System Settings → Privacy & Security → Screen & System Audio Recording**. If macOS asks you to quit and reopen Dictate, do that and return to **Record…**. Granting access never starts a recording. To continue without it, turn off **Include system audio**.
+In the source build, choose **Allow System Audio…** if it appears. Enable Dictate under **System Settings → Privacy & Security → Screen & System Audio Recording**. If **Start Recording** stays dimmed after you grant access, click **Cancel**, choose **Quit Dictate** from the menu bar and reopen the app. Return to **Record…** and select **Include system audio** again. Granting access never starts a recording. To continue without it, turn off **Include system audio**.
 
 In 0.0.2, the first attempt can stop while macOS asks for permission. Quit and reopen Dictate after granting access, then start a new recording. Check that the timer advances.
 

@@ -182,7 +182,7 @@ private struct RecordingSetup: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Screen & System Audio Recording").fontWeight(.medium)
                         if requested.wrappedValue {
-                            Text("Enable Dictate in System Settings. If macOS asks, quit and reopen Dictate, then start a new recording.")
+                            Text("Enable Dictate in System Settings. If Start Recording stays dimmed, click Cancel, choose Quit Dictate from the menu bar, then reopen Dictate.")
                                 .fixedSize(horizontal: false, vertical: true)
                             Button("Open System Settings…") { Permissions.openSystemAudioSettings() }
                         } else {
