@@ -1,53 +1,47 @@
 # Dictate
 
-Hold **Fn**, speak, and release to paste into the focused app. Double-tap Fn to keep recording hands-free and press Escape to cancel. Dictate never sends your message. Press **Fn + Option** to read selected text aloud.
+Hold **Fn**, speak, and release to paste your words where you’re typing. Select text and press **Fn + Option** to hear it read aloud.
 
-I built Dictate because I wanted a dictation tool that fit how I work. I use it every day and share the source in case it makes someone else’s life easier. I maintain it in my spare time. Feedback and contributions are welcome, but I can’t promise support or a release schedule.
+**[Download Dictate 0.0.1 alpha](https://github.com/mostlyhandy/Dictate/releases/download/v0.0.1-alpha/Dictate-0.0.1-arm64.zip)** · Apple Silicon · macOS 26 or later · English dictation · [Release notes](https://github.com/mostlyhandy/Dictate/releases/tag/v0.0.1-alpha)
 
-## Install Dictate for Mac
+I built Dictate for myself. I spend a lot of time talking to coding agents and working through ideas out loud. I wanted to do that in whatever app I already had open.
 
-**[Download Dictate 0.0.1 alpha](https://github.com/mostlyhandy/Dictate/releases/download/v0.0.1-alpha/Dictate-0.0.1-arm64.zip)** · Apple Silicon · macOS 26 or later · [Release notes](https://github.com/mostlyhandy/Dictate/releases/tag/v0.0.1-alpha)
+I use it every day, so I figured someone else might find it handy too.
 
-This is **early alpha software**. Verify important text before sending it. Keep independent backups of important recordings and profiles.
+Dictate is free and open source. Dictation and reading work offline after the first download. You don’t need an account.
 
-1. Unzip the download. Quit any running copy of Dictate, drag **Dictate.app** into Applications and open it. The app lives in the menu bar.
-2. Allow time for the first launch to download speech and reading models. In macOS Keyboard settings, set the Globe key to **Do Nothing**.
-3. Open **Dictate → Settings → General**. Grant Microphone for recording and Accessibility for global shortcuts, text access and paste. Try a short sentence in a blank document.
+**This is an early alpha.** Check important text before sending it and keep backups of recordings and profiles you care about.
 
-The download is signed and notarized. For future releases, use **Check for Updates…** in the menu or turn on automatic checks in Settings. See the [changelog](CHANGELOG.md) for version history.
+## Get started
 
-## Build on your Mac
+1. Unzip the download, quit any running copy of Dictate, and drag **Dictate.app** into Applications. Open it and look for the waveform in your menu bar. The first launch downloads the speech and reading models.
+2. In **System Settings → Keyboard**, set the Globe key to **Do Nothing**.
+3. In **Dictate → Settings → General**, scroll down to **Permissions**. Allow Microphone for recording and Accessibility for shortcuts, reading selections, and pasting.
 
-Building from source requires Swift 6.2 or later. Install Xcode or Apple’s Command Line Tools with the macOS SDK. From a trusted checkout, run
+Try a sentence in a blank note. Dictate pastes your words without pressing Return or clicking Send.
 
-```sh
-swift test --no-parallel
-scripts/build-app.sh --stage
-open build/Dictate.app
-```
+<img src="docs/images/hands-free.png" width="150" alt="Dictate’s hands-free recording indicator with a lock and waveform">
 
-Follow steps 2 and 3 above to finish setup.
+Double-tap **Fn** to go hands-free. The lock means you’re still recording. Tap **Fn** again to paste, or press **Esc** to cancel.
 
-The build script signs locally with an ad hoc signature unless you set `DICTATE_SIGN_IDENTITY` to your Developer ID Application identity. Rebuilding can require renewing macOS permissions. Local builds omit the updater. Rebuild from trusted source to upgrade. Use a separate macOS user for experiments with untrusted changes.
+## Read text aloud
 
-## Choose what leaves your Mac
+Select text and press **Fn + Option**. Tap **Fn** to pause or resume and **Esc** to stop. Try the voices and adjust the speed in **Settings → General** in 0.0.1.
 
-Speech recognition and reading run locally with Parakeet and Kokoro. After the models download, you can dictate and read offline. No Mostly Handy account is required. Leave ChatGPT signed out and device sync off for local use.
+<img src="docs/images/settings-0.0.1.png" width="660" alt="General settings in Dictate 0.0.1 with ChatGPT signed out, five voice previews, and a speed slider">
 
-- **Updates in official downloads** use Sparkle. Check manually in the menu or enable automatic checks and installation in Settings → Updates. Both start off. Checks fetch a signed feed from GitHub. GitHub and its download providers see ordinary connection information including your IP address. Dictate sends no transcripts, profile, pairing details or system report to check for updates. The [release guide](docs/releases.md) explains verification and recovery.
-- **Optional cleanup** uses your own [ChatGPT account and plan](https://developers.openai.com/siwc/token-sharing-open-source). Dictate sends recognized text, applicable instructions, your dictionary and available nearby cursor text to OpenAI. A failed cleanup keeps the recognized words with local filler removal. Review important dictations.
-- **Selection edits**, **Clean Again** and [conversation summaries](docs/conversations.md) are separate online actions. Turning off automatic cleanup leaves those actions available when signed in. Editing sends selected text and an instruction. Summarizing sends the chosen conversation transcript after confirmation. Microphone audio stays local.
-- **Optional T3 Code integration** can read the latest reply using local Accessibility or follow a sent message through the local T3 database. [Learning](docs/quality.md) compares Agent pastes with the visible message you send after Return. Automatic reply reading and learning start off. Only approved suggestions become rules or terms.
-- **Optional [device sync](docs/devices.md)** shares your approved profile between paired Macs over Tailscale. It starts off. Pair only your own devices. A client can change dictionary entries and styles. You review incoming instruction text and conflicts.
+## What stays on your Mac
 
-## Local data
+Microphone audio stays on your Mac. **ChatGPT cleanup is optional.** The switch starts on, but cleanup only works after you sign in. It sends your transcript, dictionary, applicable instructions, and available text near the cursor to OpenAI. Stay signed out to keep dictations local.
 
-Dictate uses `~/Library/Application Support/Mostly Handy/Dictate`. History includes raw and revised text, the target app and failure details. **Clear History** clears dictations, leaving conversation recordings, profiles, diagnostics and backups intact. Manage recorded audio and transcripts in Finder. Reading diagnostics include the app name, counts, timing, memory and process events. They omit text previews and worker output.
+[Privacy and local data](docs/privacy.md) · [Sync your Macs](docs/devices.md) · [Record a conversation](docs/conversations.md) · [Dictation tips and advanced settings](docs/quality.md)
 
-Dictate uses the clipboard to paste and to read selections. It tries to restore the previous contents. Clipboard managers and other apps with clipboard access may retain copies. ChatGPT credentials and pairing secrets use separate local Keychain entries. Exported profiles are plain JSON. Protect them like personal documents.
+## Updates and feedback
 
-## Contributing and reporting problems
+The download is signed and notarized. Choose **Check for Updates…** in the menu bar. Automatic checks and installation are off by default. [See what’s changed](CHANGELOG.md) or [build from source](docs/build.md).
 
-Read the [contributing guide](https://github.com/mostlyhandy/.github/blob/main/CONTRIBUTING.md). Use [Ideas](https://github.com/orgs/mostlyhandy/discussions/categories/ideas) for suggestions and [Q&A](https://github.com/orgs/mostlyhandy/discussions/categories/q-a) for questions. Use a made-up example for bug reports. Keep recordings, transcripts, profiles, diagnostic logs and pairing links out of public reports. [Report security concerns privately](https://github.com/mostlyhandy/.github/blob/main/SECURITY.md).
+I work on Dictate in my spare time. Feedback is welcome, but I can’t promise support or a release schedule.
 
-Dictate is [MIT licensed](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies and model credits.
+[Report a bug](https://github.com/mostlyhandy/Dictate/issues) with a made-up example. Leave out transcripts, recordings, profiles, logs, and pairing links. [Report security concerns privately](https://github.com/mostlyhandy/.github/blob/main/SECURITY.md).
+
+[Ideas](https://github.com/orgs/mostlyhandy/discussions/categories/ideas) · [Questions](https://github.com/orgs/mostlyhandy/discussions/categories/q-a) · [Contributing](https://github.com/mostlyhandy/.github/blob/main/CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
