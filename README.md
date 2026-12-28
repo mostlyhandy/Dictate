@@ -2,7 +2,7 @@
 
 Hold **Fn**, speak, and release to paste your words where you’re typing. Select text and press **Fn + Option** to hear it read aloud.
 
-**[Download Dictate 0.0.2 alpha](https://github.com/mostlyhandy/Dictate/releases/download/v0.0.2-alpha/Dictate-0.0.2-arm64.zip)** · Apple Silicon · macOS 26 or later · English dictation · [Release notes](https://github.com/mostlyhandy/Dictate/releases/tag/v0.0.2-alpha)
+**[Download Dictate 0.0.3 alpha](https://github.com/mostlyhandy/Dictate/releases/download/v0.0.3-alpha/Dictate-0.0.3-arm64.zip)** · Apple Silicon · macOS 26 or later · English dictation · [Release notes](https://github.com/mostlyhandy/Dictate/releases/tag/v0.0.3-alpha)
 
 I built Dictate for myself. I spend a lot of time talking to coding agents and working through ideas out loud. I wanted to do that in whatever app I already had open.
 
