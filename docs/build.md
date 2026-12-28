@@ -18,15 +18,15 @@ Local builds share the official download’s data folder and Keychain services. 
 
 ## Which settings do I have?
 
-The source build has a search field in the sidebar. Press **⌘F**, type a setting such as “speed,” and press Return to go there.
+Version 0.0.2 and the source build have a search field in the sidebar. Press **⌘F**, type a setting such as “speed,” and press Return to go there.
 
-| Setting | 0.0.1 alpha download | Current source build |
+| Setting | 0.0.1 alpha | 0.0.2 alpha and current source |
 | --- | --- | --- |
 | Microphone and Accessibility | General → Permissions | General |
 | ChatGPT account and cleanup | General | Cleanup |
 | Reading voice and speed | General → Reading | Reading |
 | Learn from T3 corrections | Dictionary | Learning |
-| Automatic updates | General → Software | The Updates pane shows the version. Rebuild from source to update. |
+| Automatic updates | General → Software | Updates in the download. Rebuild from source to update a local build. |
 
 <img src="images/reading-source.png" width="720" alt="Reading settings in the source build with sidebar search, voice previews, speed, and optional reply reading">
 

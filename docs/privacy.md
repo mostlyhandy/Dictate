@@ -18,7 +18,7 @@ Turning off automatic cleanup still lets you request edits, clean a history entr
 ## Other connections
 
 - **Device sync** starts off. [Pairing your Macs](devices.md) lets them read and change dictionary terms, saved rules, and styles over Tailscale. New custom instructions and conflicts need your review. History, recordings, accounts, and pending suggestions stay on each Mac.
-- **Updates** in official downloads use Sparkle. Use **Check for Updates…** in the menu or change the automatic options in **Settings → General → Software** in 0.0.1. Both automatic checks and installation start off. Checks fetch a signed feed from GitHub. GitHub and its download providers see connection information including your IP address. Dictate sends no transcripts, profile, pairing details, or system report to check for updates.
+- **Updates** in official downloads use Sparkle. Use **Check for Updates…** in the menu or change the automatic options in **Settings → Updates** (**General → Software** in 0.0.1). Both automatic checks and installation start off. Checks fetch a signed feed from GitHub. GitHub and its download providers see connection information including your IP address. Dictate sends no transcripts, profile, pairing details, or system report to check for updates.
 - **T3 Code** features use local Accessibility and the local T3 database. Automatic reply reading and [learning from corrections](quality.md#learning-from-t3-corrections) start off. Only suggestions you approve become dictionary entries or rules. Approved changes can sync to paired Macs or be included in cleanup requests.
 
 ## What Dictate saves
