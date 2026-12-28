@@ -9,6 +9,15 @@ public enum DictationState: Equatable, Sendable {
     case copied(String)
     /// Pasted, but something is worth knowing, such as cleanup falling back to the raw words.
     case notice(String)
+
+    func afterCopy(_ result: Result<Void, Error>, message: String?) -> Self {
+        // Fn and Escape both need the recording state to stop capture.
+        if case .recording = self { return self }
+        switch result {
+        case .success: return message.map(Self.copied) ?? self
+        case .failure(let error): return .failed(error.localizedDescription)
+        }
+    }
 }
 
 /// The UI replacement seam. Views read state and call these actions only.
@@ -221,12 +230,11 @@ public final class DictationModel {
         state = .idle
     }
     public func copyLast() {
-        do { if let lastResult { try pasteboard.copy(lastResult.text) } }
-        catch { state = .failed(error.localizedDescription) }
+        if let lastResult { copyResult(lastResult.text, message: nil) }
     }
-    private func copyResult(_ text: String, message: String) {
-        do { try pasteboard.copy(text); state = .copied(message) }
-        catch { state = .failed(error.localizedDescription) }
+    private func copyResult(_ text: String, message: String?) {
+        let result = Result { try pasteboard.copy(text) }
+        state = state.afterCopy(result, message: message)
     }
     public func copyText(_ entry: DictationResult) {
         copyResult(entry.text, message: "Dictation copied")
