@@ -301,3 +301,21 @@ private struct CancelledSummary: TranscriptCleaner {
     #expect(notes.map(\.source) == [lines[0].id, lines[1].id])
     #expect(ConversationNote.local(lines).count == 2)
 }
+
+@Test @MainActor func conversationStopBeforeStartDoesNotTouchCaptureDevices() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    for system in [false, true] {
+        let capture = try ConversationCapture(audio: root.appending(path: UUID().uuidString + ".caf"))
+        // A nonexistent device keeps even a regression away from real hardware.
+        let start = Task { try await capture.start(device: "no-such-input", system: system) }
+        start.cancel()
+        await #expect(throws: CancellationError.self) { try await start.value }
+        capture.stop()
+        await #expect(throws: CancellationError.self) {
+            try await capture.start(device: "no-such-input", system: system)
+        }
+        #expect(capture.snapshot().time == 0)
+    }
+}

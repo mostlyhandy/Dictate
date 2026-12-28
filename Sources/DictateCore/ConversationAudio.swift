@@ -114,6 +114,9 @@ final class ConversationCapture: NSObject, AVCaptureAudioDataOutputSampleBufferD
     init(audio: URL) throws { file = try AVAudioFile(forWriting: audio, settings: Conversation.format) }
 
     @MainActor func start(device: String?, system: Bool) async throws {
+        // Stop may have run before the queued start got its first main-actor turn.
+        try Task.checkCancellation()
+        guard !queue.sync(execute: { closed }) else { throw CancellationError() }
         guard let microphone = device.map({ AVCaptureDevice(uniqueID: $0) }) ?? AVCaptureDevice.default(for: .audio) else {
             throw DictateError.message("The selected microphone is unavailable.")
         }
@@ -122,6 +125,10 @@ final class ConversationCapture: NSObject, AVCaptureAudioDataOutputSampleBufferD
             try Task.checkCancellation()
             guard let display = content.displays.first else { throw DictateError.message("No display available for system audio.") }
             let config = SCStreamConfiguration()
+            // We subscribe only to audio. Minimize unused screen work as well.
+            config.width = 2
+            config.height = 2
+            config.minimumFrameInterval = CMTime(seconds: 1, preferredTimescale: 1)
             config.capturesAudio = true
             config.excludesCurrentProcessAudio = true
             config.captureMicrophone = true

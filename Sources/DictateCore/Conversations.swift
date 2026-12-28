@@ -150,7 +150,7 @@ public final class Conversations {
             startTask = Task { [self] in
                 do {
                     try await capture.start(device: device, system: system)
-                    guard recording == item.id else { return }
+                    guard recording == item.id else { capture.stop(); return }
                     recordedSeconds = 0
                     var ticks = 0
                     let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -175,7 +175,9 @@ public final class Conversations {
         let state = capture.snapshot()
         if state.fault != nil || (!paused && checkProgress && !progress.observe(state.mic)) {
             stop(transcribe: false)
-            error = state.fault ?? "Recording interrupted. Review the saved audio before transcribing."
+            if state.fault == nil, error == nil {
+                error = "Recording interrupted. Review the saved audio before transcribing."
+            }
             return
         }
         recordedSeconds = state.time
@@ -208,6 +210,7 @@ public final class Conversations {
         recording = nil
         recordedSeconds = nil
         paused = false
+        level = 0
         includesSystem = false
         draft = ""
         if let index = items.firstIndex(where: { $0.id == id }) { items[index].duration = state.time }
