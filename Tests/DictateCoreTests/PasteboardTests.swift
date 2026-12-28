@@ -2,6 +2,25 @@ import AppKit
 import Testing
 @testable import DictateCore
 
+@Test @MainActor func copyingHistoryKeepsRecordingUntilFnOrEscapeStopsIt() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let pasteboard = DictationPasteboard(pasteboard: board) { _ in false }
+    let success = Result { try pasteboard.copy("Earlier dictation") }
+    #expect(board.string(forType: .string) == "Earlier dictation")
+    let failure = Result<Void, Error>.failure(DictateError.message("Clipboard unavailable"))
+    for handsFree in [true, false] {
+        let active = DictationState.recording(handsFree: handsFree)
+        for message in ["Dictation copied", "Raw transcript copied", nil] {
+            #expect(active.afterCopy(success, message: message) == active)
+            #expect(active.afterCopy(failure, message: message) == active)
+        }
+    }
+    #expect(DictationState.idle.afterCopy(success, message: "Copied") == .copied("Copied"))
+    #expect(DictationState.idle.afterCopy(success, message: nil) == .idle)
+    #expect(DictationState.idle.afterCopy(failure, message: nil) == .failed("Clipboard unavailable"))
+}
+
 @Test @MainActor func selectionCopyRestoresTextAndNonTextClipboards() async {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }

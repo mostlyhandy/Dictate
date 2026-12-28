@@ -21,8 +21,20 @@ struct MenuBarLabel: View {
     }
 }
 
+struct OpenSettingsButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Settings…") {
+            openWindow(id: "settings")
+            NSApp.activate()
+        }.keyboardShortcut(",")
+    }
+}
+
 struct DictateMenu: View {
     @Bindable var model: DictationModel
+    let navigation: SettingsNavigation
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -82,7 +94,12 @@ struct DictateMenu: View {
         }
         Divider()
         if !model.proposedRules.isEmpty || !model.suggestions.isEmpty {
-            Text("New suggestions in Settings → Dictionary")
+            Button("Review Learning Suggestions…") {
+                navigation.query = ""
+                navigation.pane = .learning
+                openWindow(id: "settings")
+                NSApp.activate()
+            }
         }
         Button("About Dictate Alpha") {
             NSApp.activate()
@@ -91,7 +108,7 @@ struct DictateMenu: View {
         #if OfficialUpdates
         CheckForUpdates()
         #endif
-        SettingsLink { Text("Settings…") }.keyboardShortcut(",")
+        OpenSettingsButton()
         Button("Quit Dictate") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 

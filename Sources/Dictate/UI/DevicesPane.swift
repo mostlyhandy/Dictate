@@ -15,17 +15,22 @@ struct DevicesPane: View {
     var body: some View {
         Form {
             Section {
-                Label(devices.status, systemImage: devices.hosting ? "desktopcomputer" : "laptopcomputer")
+                HStack(spacing: 12) {
+                    Image(systemName: devices.hosting ? "desktopcomputer" : "laptopcomputer")
+                        .font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+                    SettingsDescription(title: "Personal Sync", detail: devices.status)
+                }
+                .id(SettingsMatch.Target.sync)
                 if let last = devices.lastSync {
                     LabeledContent("Last exchange") { Text(last, style: .relative) }
                 }
                 if let problem = devices.problem { Text(problem).foregroundStyle(.red) }
                 if let message = notice.wrappedValue { Text(message).foregroundStyle(.secondary) }
-            } header: { Text("Personal sync") } footer: {
+            } footer: {
                 Text("Pair only your own Macs. They share dictionary terms, saved corrections and styles. New custom instructions need your approval. Recordings, history, pending suggestions and accounts stay on this Mac.")
             }
             if let issue = devices.review {
-                Section("Review change") {
+                Section("Review Change") {
                     Text(verbatim: issue).textSelection(.enabled)
                     HStack {
                         Button("Keep This Mac") { devices.resolve(useIncoming: false) }
@@ -35,7 +40,9 @@ struct DevicesPane: View {
             }
             if devices.hosting {
                 Section {
-                    Button("Copy Pairing Link", action: copyLink).disabled(!devices.available)
+                    LabeledContent("Pair another Mac") {
+                        Button("Copy Pairing Link", action: copyLink).disabled(!devices.available)
+                    }
                     ForEach(devices.paired.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
                         HStack {
                             Text(devices.paired[id] ?? "Mac")
@@ -43,25 +50,30 @@ struct DevicesPane: View {
                             Button("Revoke", role: .destructive) { devices.revoke(id) }
                         }
                     }
-                } header: { Text("Paired devices") } footer: {
+                } header: { Text("Paired Devices") } footer: {
                     Text("Paste the link into Dictate on the other Mac within five minutes. Anyone on your tailnet with this link could pair once. Creating a link expires the previous one.")
                 }
             } else if devices.connectedHost == nil {
                 Section {
-                    Button("Host on This Mac") { Task { await devices.enableHost() } }
-                } header: { Text("Start here on one Mac") } footer: {
+                    LabeledContent("Choose a Mac you usually keep open.") {
+                        Button("Host on This Mac") { Task { await devices.enableHost() } }
+                    }
+                } header: { Text("Set Up a Host") } footer: {
                     Text("Requires Tailscale with MagicDNS and HTTPS. While open, Dictate uses Tailscale Serve on port 9417. The certificate publishes this Mac’s DNS name in public certificate logs. Access stays on your tailnet.")
                 }
-                Section("Join a host") {
-                    SecureField("Paste pairing link", text: link.projectedValue)
-                    Button("Pair and Merge Profiles") {
-                        let value = link.wrappedValue
-                        link.wrappedValue = ""
-                        Task {
-                            do { try await devices.pair(value) }
-                            catch { devices.report(error) }
-                        }
-                    }.disabled(link.wrappedValue.isEmpty || devices.busy)
+                Section("Join an Existing Host") {
+                    HStack(spacing: 12) {
+                        SecureField("Pairing link", text: link.projectedValue, prompt: Text("Paste pairing link"))
+                            .textFieldStyle(.roundedBorder).labelsHidden()
+                        Button("Pair and Merge Profiles") {
+                            let value = link.wrappedValue
+                            link.wrappedValue = ""
+                            Task {
+                                do { try await devices.pair(value) }
+                                catch { devices.report(error) }
+                            }
+                        }.disabled(link.wrappedValue.isEmpty || devices.busy)
+                    }
                 }
             }
             if devices.hosting || devices.connectedHost != nil {
@@ -77,11 +89,14 @@ struct DevicesPane: View {
                     Text("Both apps must be open to sync. Offline edits stay on this Mac until the next exchange.")
                 }
             }
-            Section("Profile backup") {
-                HStack {
+            Section("Profile Backup") {
+                HStack(spacing: 8) {
+                    SettingsDescription(title: "Dictionary, rules and styles", detail: "Exports are plain JSON. Keep them private.")
+                    Spacer()
                     Button("Export…", action: exportProfile)
                     Button("Import…", action: selectProfile)
                 }
+                .id(SettingsMatch.Target.backup)
                 if let summary = preview.wrappedValue {
                     Text(verbatim: summary).textSelection(.enabled)
                     Text("Replace your dictionary, learned rules and styles? Changes will sync to paired Macs. A recovery copy stays on this Mac.")
@@ -92,8 +107,6 @@ struct DevicesPane: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .navigationTitle("Devices")
         .confirmationDialog(devices.hosting ? "Revoke all devices and stop hosting?" : "Disconnect from this host?",
                             isPresented: disconnect.projectedValue) {
             Button("Disconnect", role: .destructive) { devices.disconnect(); notice.wrappedValue = nil }
