@@ -115,6 +115,8 @@ private struct PassageProposal: TranscriptCleaner {
         ("Open /Users/Pat/notes and /Users/Jo/notes.", "Open /Users/Jo/notes and /Users/Pat/notes."),
         ("Keep git status --short.", "Keep git status --SHORT."),
         ("Use cp report Archive.", "Use cp report archive."),
+        ("Run git checkout Release.", "Run git checkout release."),
+        ("Keep the 5 us delay.", "Keep the 5 ms delay."),
         ("Check A && B.", "Check A || B."),
         ("Run `echo hello && echo world`.", "Run `echo hello || echo world`."),
         ("Use fooBar and save as final_v2.", "Use foobar and save as final_v2."),
@@ -181,4 +183,63 @@ private struct PassageProposal: TranscriptCleaner {
 @Test func agentEditNoSplitInsideLiteral() {
     let raw = "Copy `" + String(repeating: "Do not change this. ", count: 90) + "` exactly."
     #expect(PassageCleanup.passages(raw) == [raw])
+}
+
+@Test @MainActor func agentEditPreservesScopesAndOrdinaryProse() async throws {
+    let prompt = try CleanupPrompt()
+    let tighten = Rewrite(wording: .tighten)
+    func run(_ raw: String, _ revision: String, rewrite: Rewrite = Rewrite(),
+             profile: Personalization = Personalization()) async -> CleanupResult {
+        await profile.clean(raw, style: .agent, context: nil, cleaner: FixedProposal(text: revision), prompt: prompt,
+                            dictionary: ["Lightroom", "Turso", "Xcode"], instructions: "", rewrite: rewrite)
+    }
+    for (raw, bad) in [
+        ("If the answer is no, publish it.", "If the answer is no. Publish it."),
+        ("Probably wait. Then publish it.", "Probably wait then publish it."),
+        ("Check whether tests pass, deploy.", "Check whether tests pass. Deploy."),
+        ("Wait for approval. Publish the notes.", "Wait for approval, publish the notes."),
+        ("No resizing or cropping. Export the draft.", "No resizing. Or cropping export the draft."),
+        ("If ready, do not ship.", "If ready, ship."),
+        ("If ready, do not ship.", "If ready. Do not ship."),
+        ("Move the two-factor identifier.", "Move the 2-factor identifier."),
+        ("Do not change the variable two.", "Do not change the variable 2."),
+        ("Open Lightroom.", "Open Turso.")
+    ] {
+        for rewrite in [Rewrite(), tighten] {
+            let result = await run(raw, bad, rewrite: rewrite)
+            #expect(result.text != bad && result.fallback, "Changed scope: \(raw) → \(result.text)")
+        }
+    }
+    for (raw, good) in [
+        ("Check why Swift fails on two tests.", "Check why Swift fails on 2 tests."),
+        ("Check why Swift um fails.", "Check why Swift fails."),
+        ("Use twenty-four workers.", "Use 24 workers."),
+        ("Do a follow up on the sign in flow.", "Do a follow-up on the sign-in flow."),
+        ("Let us check two files.", "Let's check 2 files."),
+        ("I called two people.", "I called 2 people."),
+        ("Don't slash two budgets.", "Don't slash 2 budgets."),
+        ("Open Slash Users Slash Shared.", "Open /Users/Shared."),
+        ("Flag two items.", "Flag 2 items."),
+        ("We named three files.", "We named 3 files."),
+        ("Check /tmp/foo, yeah.", "Check /tmp/foo."),
+        ("It is not ready.", "It isn't ready."),
+        ("We should not deploy. They are not done.", "We shouldn't deploy. They aren't done."),
+        ("Leave the first tab open. Can you show me the new layout.", "Leave the first tab open. Can you show me the new layout?"),
+        ("Open light room and check torso.", "Open Lightroom and check Turso."),
+        ("Open x code.", "Open Xcode.")
+    ] {
+        let result = await run(raw, good)
+        #expect(result.text == good && !result.trace.partial && !result.fallback, "Lost valid edit: \(raw) → \(result.text)")
+    }
+    var profile = Personalization()
+    profile.accept(.writing(.casual))
+    let casual = await run("We should utilize this in order to check it.", "We should use this to check it.", profile: profile)
+    #expect(!casual.fallback && !casual.trace.partial)
+    let tightened = await run("If the build fails, please do not publish it. I would like a short summary of all of the results.",
+                              "If the build fails, don't publish it. Summarize the results.", rewrite: tighten)
+    #expect(!tightened.fallback)
+    #expect(pasted("Check /tmp/foo, yeah.") == "Check /tmp/foo.")
+    #expect(pasted("Check why Swift um fails.") == "Check why Swift fails.")
+    #expect(pasted("Copy “Don’t” here.") == "Copy \"Don't\" here.")
+    #expect(pasted("Run echo um.") == "Run echo um.")
 }

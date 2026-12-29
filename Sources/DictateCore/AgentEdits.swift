@@ -9,14 +9,18 @@ enum AgentEdits {
         (?x)
         ```[\s\S]*?(?:```|\z) | `[^`\n]*(?:`|$)
         | "(?:\\.|[^"\\])*" | “[^”]*” | (?<![\p{L}\p{N}])'[^'\n]+' | ‘[^’\n]+’
-        | (?i:\b(?:variable|var|identifier|literal|word|constant|function|parameter|property|filename|flag|key|branch|class|symbol|named|called)\s+)[\w.-]+(?<!\.)
+        | (?i:\b(?:variable|var|identifier|literal|word|constant|function|parameter|property|filename|key|branch|class|symbol|(?:the|a)\s+flag|(?:file|folder|branch|variable|function)\s+(?:named|called))\s+)[\w.-]+(?<!\.)
         | (?i:\b(?:type|spell|write|enter)\s+[^.!?\n]+?\s+in\s+(?:lowercase|uppercase|all\s+caps)\b)
-        | (?i:\b(?:git|bunx?|npm|cargo|swift|sudo|python3?|curl|ssh|rm|cp|mv|ls|chmod|rsync|mkdir|echo)\s+)[^\n.!?]*(?:\.(?=\S)[^\n.!?]*)*
+        | \b(?:sudo|ssh|rm|cp|mv|chmod|rsync|mkdir|echo
+          | (?:git|bunx?|npm|cargo|swift|python3?|curl|ls)
+            (?=\s+(?:[-~./]|\w+\.\w+|(?:status|checkout|branch|commit|add|pull|push|switch|install|run|build|test|package|fetch|clone|diff|log)\b)))
+          (?:[\x20\t]+(?!and\b|then\b|before\b|after\b)[\w./~=-]+(?<!\.))+
         | (?:https?://|(?:[~.]?\.?/)|[A-Za-z]:\\|(?<!\w)--?[\p{L}_]) [^\s,;!?“”"]* (?<![.:])
         | (?<![\w.+-])[\w.+-]+@[\w.-]+\w
         | \|\||&&|!=|==|>=|<=|->|=>|[|&^~*]
-        | (?:\b|(?<=\d))(?:[KMGT]i?[Bb]|[kMG]?Hz|[Mm]bps|[muµn]s|[mM]W|[mM]L)\b
-        | \b(?![Rr]ead-only\b)[\p{L}\p{N}]+(?:[_.-][\p{L}\p{N}]+)+\b
+        | (?:\b|(?<=\d))(?:[KMGT]i?[Bb]|[kMG]?Hz|[Mm]bps|[mµn]s|[mM]W|[mM]L)\b | (?<=\d)\s*us\b
+        | \b[\p{L}\p{N}]+(?:[_.][\p{L}\p{N}]+)+\b
+        | \b(?=[\w-]*(?:\d|-\p{Lu}|-\w+-)|[\w-]+\s+(?:identifier|variable|key|flag|branch)\b)\w+(?:-\w+)+\b
         | \b[\p{Ll}]+[\p{Lu}][\p{L}\p{N}]*\b
         """#)
 
@@ -42,31 +46,53 @@ enum AgentEdits {
         let filtered = Cleanup.straightenQuotes(Cleanup.stripFillers(masked))
         return filtered.replacing(/\u{E002}(\d+)\u{E003}/) { match in
             let value = String(text[ranges[Int(match.1)!]])
-            if value.hasPrefix("“"), value.hasSuffix("”") { return "\"" + value.dropFirst().dropLast() + "\"" }
-            if value.hasPrefix("‘"), value.hasSuffix("’") { return "'" + value.dropFirst().dropLast() + "'" }
+            if value.hasPrefix("“") || value.hasPrefix("‘") { return Cleanup.straightenQuotes(value) }
             return value
         }
     }
 
     // Compare values in context and in order. The existing quantity check independently
     // validates numeric spellings, versions, signs, years and spoken self-corrections.
-    private static func words(_ text: String, questions: Bool) -> [String] {
+    private static let scope: Set<String> = [
+        "if", "whether", "unless", "until", "except", "only", "before", "after", "never", "without", "no", "not",
+        "maybe", "perhaps", "might", "possibly", "probably", "must", "should", "permission", "approve", "approved",
+        "approves", "approval", "allow", "allowed", "forbidden", "authorize", "authorized", "authorization",
+        "authorise", "authorised", "authorisation"
+    ]
+    private static let questions: Set<String> = [
+        "can", "could", "would", "will", "should", "did", "do", "does", "have", "has", "had", "is", "are",
+        "am", "was", "were", "how", "why", "when", "what", "where", "who", "which"
+    ]
+
+    private static func words(_ text: String, allowQuestion: Bool = false, casual: Bool = false,
+                              strict: Bool = true) -> [String] {
         var prose = text.lowercased().replacingOccurrences(of: "’", with: "'")
             .replacing(/\bt (?:three|3)\b/, with: "t3")
         prose = prose.replacing(/\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: pixels?)?[, ]+no wait[, ]+(?=\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b)/, with: "")
+        if casual {
+            prose = prose.replacing(/\b(?:utilize|assist|regarding|approximately|going to|want to|kind of|in order to)\b/) {
+                WritingPreference.informal[String($0.output)] ?? String($0.output)
+            }
+        }
         prose = prose.replacing(/\bgonna\b/, with: "going to")
             .replacing(/\bwanna\b/, with: "want to")
             .replacing(/\bthere's\b/, with: "there is")
             .replacing(/\bwe've\b/, with: "we have")
             .replacing(/\bi've\b/, with: "i have")
-        prose = prose.replacing(/\bdo not\b/, with: "don't")
-            .replacing(/\b(?:cannot|can not)\b/, with: "can't")
-        prose = prose.replacing(/\b(?:i am|we are|you are|it is|that is|i will|we will|i would|does not)\b/) {
-            WritingPreference.contractionPairs[String($0.output)] ?? String($0.output)
-        }
+        prose = prose.replacing(/\b(?:cannot|can't)\b/, with: "can not")
+            .replacing(/\bwon't\b/, with: "will not")
+            .replacing(/\b(\w+)n't\b/) { String($0.1) + " not" }
+            .replacing(/\b(we|you|they)'re\b/) { String($0.1) + " are" }
+            .replacing(/\b(it|that)'s\b/) { String($0.1) + " is" }
+            .replacing(/\b(\w+)'ll\b/) { String($0.1) + " will" }
+            .replacing(/\bi'm\b/, with: "i am")
+            .replacing(/\bi'd\b/, with: "i would")
+            .replacing(/\blet's\b/, with: "let us")
         prose = prose.replacing(/\b(i think|we should|probably|maybe|i guess|we can|i want to)[, ]+\1\b/) { String($0.1) }
-            .replacing(/\bi'm not sure[.,] (?=i\b)/, with: "i'm not sure ")
-            .replacing(/\bno\s*[,;:.!?]/, with: "no-pause ")
+            .replacing(/\bi am not sure[.,] (?=i\b)/, with: "i am not sure ")
+            .replacing(/^yeah,? no, (?=i (?:think|guess)\b)/, with: "yeah no. ")
+            .replacing(/\bno\s*[:,]/, with: "no-pause ")
+            .replacing(/\bno\s*(?=[;.!?])/, with: "no-pause")
             .replacing(/\b(?:px|pixels?)\b/, with: "px")
         let normalized = prose.replacing(/(\d)px\b/) { String($0.1) + " px" }
             .replacing(/(\d),(?=\d{3}\b)/) { String($0.1) }
@@ -83,31 +109,69 @@ enum AgentEdits {
         // Punctuation can turn a conditional action into a separate command without
         // changing a single word. Keep the end of each scoped instruction in order.
         var result: [String] = []
-        var scoped = false
+        var sentence: [String] = []
+        func endSentence(_ mark: String, more: Bool) {
+            let scoped = !scope.isDisjoint(with: sentence)
+            let question = mark == "?" && !(allowQuestion && questions.contains(sentence.first ?? ""))
+            // Custom styles may rephrase unrelated prose. Keep the words attached to
+            // protected actions and quantities, allowing politeness to be trimmed.
+            if strict {
+                result += sentence
+            } else if scoped || question || !protected.isDisjoint(with: sentence) {
+                result += sentence.filter { $0 != "please" && $0 != "kindly" }
+            }
+            if question { result.append("?") }
+            else if scoped && more { result.append(".") }
+            sentence.removeAll(keepingCapacity: true)
+        }
         for match in spelled.matches(of: /[\p{L}\p{N}_]+(?:'[\p{L}]+)?|[%?=<>+]|[.!;](?=\s)/) {
             let word = String(match.output)
             if [".", "!", ";", "?"].contains(word) {
-                if word == "?" && questions { result.append("?") }
-                else if scoped, match.range.upperBound < spelled.endIndex { result.append(".") }
-                scoped = false
+                endSentence(word, more: match.range.upperBound < spelled.endIndex)
             } else {
-                if ["if", "unless", "until", "except", "only", "before", "after", "never", "without",
-                    "maybe", "must", "not", "permission", "approve"].contains(word) || word.hasSuffix("n't") {
-                    scoped = true
-                }
-                result.append(word)
+                sentence.append(word)
             }
         }
+        endSentence("", more: false)
         return result
     }
 
     private static func spokenLiterals(_ text: String) -> String {
-        text.replacing(/(?i)\bslash [\w-]+(?: slash [\w-]+)*/) { match in
-            "/" + match.output.dropFirst(6).replacingOccurrences(of: " slash ", with: "/")
+        text.replacing(/(?i)\bslash [\w-]+(?: slash [\w-]+)+/) { match in
+            "/" + match.output.dropFirst(6).replacing(/(?i)\s+slash\s+/, with: "/")
         }
     }
 
-    static func issue(_ raw: String, _ reply: String, dictionary: [String], strict: Bool) -> AgentIssue? {
+    private static let protected = Cleanup.numberWords.union([
+        "full", "deploy", "publish", "push", "merge", "ship", "delete", "remove", "move", "copy", "keep",
+        "run", "send", "wait", "export", "import", "zero", "one"
+    ])
+
+    // A dictionary hint may join a split name or correct a vowel in place. Never
+    // let a fuzzy match consume a neighboring instruction, number or boundary.
+    private static func matches(_ source: [String], _ edit: [String], dictionary: [String]) -> Bool {
+        if source == edit { return true }
+        let names = Set(dictionary.filter { $0.count >= 4 && $0.contains(where: \.isUppercase) &&
+            $0.allSatisfy(\.isLetter) }.map { $0.lowercased() }).subtracting(scope).subtracting(protected)
+        var i = 0
+        for word in edit {
+            guard i < source.count else { return false }
+            let heard = source[i]
+            i += 1
+            if word == heard { continue }
+            guard names.contains(word), !scope.contains(heard), !protected.contains(heard) else { return false }
+            if i < source.count, !scope.contains(source[i]), !protected.contains(source[i]), heard + source[i] == word {
+                i += 1
+            } else {
+                let changes = zip(heard, word).filter { $0 != $1 }
+                guard heard.count == word.count, changes.count == 1, let (a, b) = changes.first,
+                      "aeiou".contains(a), "aeiou".contains(b) else { return false }
+            }
+        }
+        return i == source.count
+    }
+
+    static func issue(_ raw: String, _ reply: String, dictionary: [String], strict: Bool, casual: Bool = false) -> AgentIssue? {
         guard raw != reply else { return nil }
         if let risk = DictationQuality.risk(raw: raw, reply: reply, dictionary: dictionary) { return risk }
         var source = spokenLiterals(finish(raw))
@@ -117,13 +181,10 @@ enum AgentEdits {
         if !revised.contains(/(?i)\bno\b/) {
             source = source.replacing(/(?i)\byeah,? no, (?=I (?:guess|think)\b)/, with: "")
         }
-        let sensitive = /(?i)\b(?:no|not|never|without|if|unless|until|before|after|only|except|maybe|should|must|approve|allow|permission|full send|full stop|deploy|publish|push|merge|ship|delete|remove|move|copy|keep|run|send|wait|export|import)\b|n['’]t\b|\d|\?/
-        if strict || source.contains(sensitive) || revised.contains(sensitive) {
-            let questions = source.contains("?") || !source.contains(/(?i)^(?:can|could|would|will|do|does|is|are|how|why|when|what|where|who)\b/)
-            let original = DictationQuality.contextual(source, dictionary: dictionary)
-            if words(original, questions: questions) != words(spokenLiterals(revised), questions: questions) { return .wording }
-        }
-        return nil
+        let original = DictationQuality.contextual(source, dictionary: dictionary)
+        let before = words(original, casual: casual, strict: strict)
+        let after = words(spokenLiterals(revised), allowQuestion: !source.contains("?"), casual: casual, strict: strict)
+        return matches(before, after, dictionary: dictionary) ? nil : .wording
     }
 
     /// Retain independent whole sentences. If the model changed the boundaries, only
@@ -168,7 +229,7 @@ enum AgentEdits {
             if i > a, j > b, i - a <= 8, j - b <= 8 {
                 let range = source[a].startIndex..<source[i - 1].endIndex
                 let edit = String(reply[proposed[b].startIndex..<proposed[j - 1].endIndex])
-                if words(String(raw[range]), questions: true) == words(edit, questions: true) {
+                if words(String(raw[range])) == words(edit) {
                     result += raw[start..<range.lowerBound] + edit
                     start = range.upperBound
                 }

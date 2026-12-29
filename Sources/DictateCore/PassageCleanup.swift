@@ -29,7 +29,7 @@ public enum PassageCleanup {
 
     @MainActor public static func run(_ raw: String, style: DictationStyle, context: CursorContext?,
                            cleaner: any TranscriptCleaner, split: Bool = true, dictionary: [String] = [],
-                           aliases: [String: String] = [:],
+                           aliases: [String: String] = [:], casual: Bool = false,
                            assemble: (String) -> String) async -> CleanupResult {
         let agent = style == .agent
         let standalone = context.map { $0.before.allSatisfy(\.isWhitespace) && $0.after.allSatisfy(\.isWhitespace) } ?? true
@@ -39,13 +39,13 @@ public enum PassageCleanup {
         if parts.count == 1 {
             return await Cleanup.run(raw: raw, prompt: prompts[0], cleaner: cleaner,
                                      check: .dictation(context: context, agent: agent, dictionary: dictionary,
-                                                       aliases: aliases, strict: split))
+                                                       aliases: aliases, strict: split, casual: casual))
         }
         let results = await withTaskGroup(of: (Int, CleanupResult).self) { group in
             for index in parts.indices {
                 group.addTask {
                     let result = await Cleanup.run(raw: parts[index], prompt: prompts[index], cleaner: cleaner,
-                        hedgeAfter: nil, check: .dictation(context: context, dictionary: dictionary, aliases: aliases))
+                        hedgeAfter: nil, check: .dictation(context: context, dictionary: dictionary, aliases: aliases, casual: casual))
                     return (index, result)
                 }
             }
@@ -65,7 +65,7 @@ public enum PassageCleanup {
         var reason = failure
         if failure == nil || (improved && aliases.isEmpty && !Task.isCancelled) {
             let issue: AgentIssue? = Cleanup.rejection(of: text, raw: raw, context: context) != nil
-                ? .structure : AgentEdits.issue(raw, text, dictionary: dictionary, strict: true)
+                ? .structure : AgentEdits.issue(raw, text, dictionary: dictionary, strict: true, casual: casual)
             if let issue { trace.issues.append(issue) }
             reason = issue.map { CleanupFallback(.rejected, $0.rawValue) }
         }

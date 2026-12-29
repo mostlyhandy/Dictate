@@ -82,7 +82,7 @@ public enum Cleanup {
     }
 
     // "one" is left out: "this one" must stay a word.
-    private static let numberWords: Set<String> = ["two", "three", "four", "five", "six", "seven", "eight", "nine",
+    static let numberWords: Set<String> = ["two", "three", "four", "five", "six", "seven", "eight", "nine",
         "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
         "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "thousand", "million", "billion"]
 
@@ -143,10 +143,10 @@ public enum Cleanup {
         text = text.replacing(/,?\s*\b(?:[Uu]m+|[Uu]h+|[Ee]rm|[Ee]r+|[Aa]h+|[Hh]m+)\b,?(?=\s*[.!?])/, with: "")
         text = text.replacing(/\b(?:[Uu]m+|[Uu]h+|[Ee]rm|[Ee]r+|[Aa]h+|[Hh]m+)\b[,…]*\s*/, with: "")
         // A lone "Yeah." is an answer; one after other words is him trailing off.
-        let trailing = text.replacing(/([\p{L}\p{N}.!?\x{E001}]),?\s+(?:(?:[Ss]o|[Aa]nd),?\s+)?[Yy]eah[.!]*\s*$/, with: { $0.output.1 })
+        let trailing = text.replacing(/([\p{L}\p{N}.!?\x{E001}\x{E003}]),?\s+(?:(?:[Ss]o|[Aa]nd),?\s+)?[Yy]eah[.!]*\s*$/, with: { $0.output.1 })
         if trailing != text && !text.contains(/(?i)\b(?:answer|reply|response|said|say|word|means?|is|was|type|write)\s+(?:is\s+)?yeah[.!]*\s*$/) {
             text = trailing
-            if let last = text.last, last.isLetter || last.isNumber || last == "\u{E001}" { text += "." }
+            if let last = text.last, last.isLetter || last.isNumber || last == "\u{E001}" || last == "\u{E003}" { text += "." }
         }
         text = text.replacing(/\x{E000}(\d+)\x{E001}/) { compounds[Int($0.output.1)!] }
         return text.trimmingCharacters(in: .whitespaces)
@@ -166,7 +166,7 @@ public enum Cleanup {
     public enum ReplyCheck: Sendable {
         case unchecked
         case dictation(context: CursorContext?, agent: Bool = true, dictionary: [String] = [],
-                       aliases: [String: String] = [:], strict: Bool = true)
+                       aliases: [String: String] = [:], strict: Bool = true, casual: Bool = false)
     }
 
     private static let fillers: Set<String> = ["um", "umm", "uh", "uhh", "er", "erm", "ah", "hmm", "hm"]
@@ -318,7 +318,7 @@ public enum Cleanup {
         @Sendable func validated(_ reply: CleanerReply) throws -> CleanupResult {
             var text = normalize(reply.text), trimmed: String?
             guard !text.isEmpty else { throw DictateError.message("Empty cleanup result") }
-            if case .dictation(let context, let agent, let dictionary, let aliases, let strict) = check {
+            if case .dictation(let context, let agent, let dictionary, let aliases, let strict, let casual) = check {
                 // Trim first, then judge what would be pasted: a reply with the field echoed after his
                 // words is his words once the echo is cut.
                 if let context {
@@ -331,7 +331,7 @@ public enum Cleanup {
                     trace.withLock { $0.issues.append(.structure) }
                     throw Rejection(reason: reason)
                 }
-                if agent, let issue = AgentEdits.issue(raw, text, dictionary: dictionary, strict: strict) {
+                if agent, let issue = AgentEdits.issue(raw, text, dictionary: dictionary, strict: strict, casual: casual) {
                     trace.withLock { $0.issues.append(issue) }
                     let standalone = context.map { $0.before.isEmpty && $0.after.isEmpty } ?? true
                     guard strict, standalone, aliases.isEmpty,

@@ -232,7 +232,8 @@ public struct Personalization: Codable, Equatable, Sendable {
         }
         let styleText = style == .agent ? self.instructions(addingTo: instructions, rewrite: rewrite) : instructions
         let result = await PassageCleanup.run(source.text, style: style, context: context, cleaner: cleaner,
-                                              split: rewrite == Rewrite(), dictionary: vocabulary, aliases: source.matched) { part in
+                                              split: rewrite == Rewrite(), dictionary: vocabulary, aliases: source.matched,
+                                              casual: rewrite == Rewrite() && rules.contains(.writing(.casual))) { part in
             prompt.assemble(transcript: part, dictionary: vocabulary, style: styleText, rewrite: rewrite, context: context)
         }
         let text = result.fallback ? raw : result.text
@@ -259,7 +260,7 @@ public struct Personalization: Codable, Equatable, Sendable {
             trace.issues.append(.structure)
             trace.partial = false
             return CleanupResult(text: raw, milliseconds: result.milliseconds, fallback: true,
-                                 reason: CleanupFallback(.rejected, reason), trace: trace)
+                                 firstTokenMs: result.firstTokenMs, reason: CleanupFallback(.rejected, reason), trace: trace)
         }
         return CleanupResult(text: output, milliseconds: result.milliseconds,
                              fallback: result.fallback, firstTokenMs: result.firstTokenMs,
