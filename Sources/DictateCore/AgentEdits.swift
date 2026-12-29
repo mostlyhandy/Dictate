@@ -32,10 +32,10 @@ enum AgentEdits {
         spans(text).map { String(text[$0]) }
     }
 
-    // Only remove adjacent restarts in prose. Do not fold emphatic repetition,
-    // numbers, negatives, “that that”, “had had”, or words inside literal text.
+    // Words such as "it" and "you" can end one clause and begin the next.
+    // Keep those, emphasis, letter labels and repetitions inside literal text.
     private static let restart = try! NSRegularExpression(
-        pattern: #"(?i)\b(what is|i think|i want to|i|we|you|it|the|a|an|and|but|so|this)(?:,? +\1\b)+(?= +\p{L})"#)
+        pattern: #"(?i)\b(what is|i think|i want to|i|we|the|a|an|and|but)(?:,? +\1\b)+(?= +\p{L})"#)
 
     static func removingStutters(_ text: String) -> String {
         let matches = restart.matches(in: text, range: NSRange(text.startIndex..., in: text))
@@ -44,8 +44,12 @@ enum AgentEdits {
         var start = text.startIndex, result = ""
         for match in matches {
             guard let range = Range(match.range, in: text), let first = Range(match.range(at: 1), in: text),
-                  !protected.contains(where: { $0.overlaps(range) }),
-                  text[first] == "I" || text[range].contains(where: \.isLowercase) else { continue }
+                  !protected.contains(where: { $0.overlaps(range) }) else { continue }
+            if text[first].first?.isUppercase == true, text[first] != "I" {
+                let previous = text[..<first.lowerBound].last(where: { !$0.isWhitespace })
+                if let previous, !".!?".contains(previous) { continue }
+            }
+            if text[first] != "I", text[first.upperBound..<range.upperBound].contains(where: \.isUppercase) { continue }
             result += text[start..<first.upperBound]
             start = range.upperBound
         }
@@ -168,7 +172,14 @@ enum AgentEdits {
     // identifier or command includes its own delimiter or prefix in the span.
     private static func checkedLiterals(_ text: String, strict: Bool) -> [String] {
         guard strict else { return literals(text) }
-        return literals(text).filter { !["up-to-date", "speech-to-text", "text-to-speech"].contains($0.lowercased()) }
+        return spans(text).compactMap { range in
+            let value = String(text[range])
+            if ["up-to-date", "speech-to-text", "text-to-speech"].contains(value.lowercased()),
+               !text[range.upperBound...].starts(with: /(?i)\s+(?:identifier|variable|key|flag|branch|command)\b/) {
+                return nil
+            }
+            return value
+        }
     }
 
     private static let protected = Cleanup.numberWords.union([

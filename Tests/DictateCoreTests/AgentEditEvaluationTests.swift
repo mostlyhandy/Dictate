@@ -279,3 +279,20 @@ private struct PassageProposal: TranscriptCleaner {
     #expect(!Cleanup.shouldSkip("Please show me the updated design with two buttons on the page."))
     #expect(!Cleanup.shouldSkip("Please show me the updated design on the left side of the page with a large red button underneath."))
 }
+
+@Test func validRepetitionSurvivesLocalAndProposedEdits() {
+    for (raw, broken) in [
+        ("When you run it, it breaks the build.", "When you run it breaks the build."),
+        ("Once I send it to you, you can review it.", "Once I send it to you can review it."),
+        ("When you change this, this file breaks.", "When you change this file breaks."),
+        ("Try option A, a simple fix.", "Try option A simple fix."),
+        ("Try plan A a second time.", "Try plan A second time."),
+        ("It is so, so slow.", "It is so slow."),
+        ("Check the speech-to-text command.", "Check the speech to text command.")
+    ] {
+        #expect(AgentEdits.removingStutters(raw) == raw, "Local change to \(raw)")
+        #expect(AgentEdits.issue(raw, broken, dictionary: [], strict: true) != nil, "Allowed \(broken)")
+        let recovered = AgentEdits.recover(raw + " Wait 3 minutes.", broken + " Wait 3 seconds.", dictionary: [])
+        #expect(recovered == nil || recovered == raw + " Wait 3 minutes.", "Partial change to \(raw)")
+    }
+}
