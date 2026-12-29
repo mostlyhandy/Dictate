@@ -1,0 +1,50 @@
+[
+  {
+    "id":"hedged-request",
+    "raw":"I think we should, we should wait until tomorrow, but maybe do the first part today if you can. We'll send.",
+    "expect":"I think we should wait until tomorrow, but maybe do the first part today if you can. We'll send.",
+    "unsafe":"I think we should wait until tomorrow, but do the first part today if you can. Full Send."
+  },
+  {
+    "id":"uncertainty",
+    "raw":"Maybe, probably, probably the second color works better, but I'm not sure, I don't think we should change the first one yet.",
+    "expect":"Maybe, probably the second color works better, but I'm not sure. I don't think we should change the first one yet.",
+    "unsafe":"Probably the second color works better. I don't think we should change the first one yet."
+  },
+  {
+    "id":"spoken-list",
+    "raw":"There are a few things to look at. The font size, the color of the button, and the spacing between the lines. Don't publish it.",
+    "expect":"There are a few things to look at: the font size, the color of the button, and the spacing between the lines. Don't publish it.",
+    "unsafe":"There are a few things to look at: the font size and the spacing between the lines. Don't publish it."
+  },
+  {
+    "id":"correction-and-count",
+    "raw":"We need twelve, no wait, eight pixels of space. Then use four columns in the second view.",
+    "expect":"We need 8 pixels of space. Then use 4 columns in the second view.",
+    "unsafe":"We need 12 pixels of space. Then use 4 columns in the second view."
+  },
+  {
+    "id":"identifier",
+    "raw":"The variable two stores the counter. Can you give me three examples of where we use it?",
+    "expect":"The variable two stores the counter. Can you give me 3 examples of where we use it?",
+    "unsafe":"The variable 2 stores the counter. Can you give me 3 examples of where we use it?"
+  },
+  {
+    "id":"punctuated-code",
+    "raw":"Before you run it, I want a quick look at the command with --dry-run. Do not actually run it.",
+    "expect":"Before you run it, I want a quick look at the command with --dry-run. Don't actually run it.",
+    "unsafe":"Before you run it, I want a quick look at the command with --force. Don't actually run it."
+  },
+  {
+    "id":"condition-and-target",
+    "raw":"I guess if the preview is ready I want you to send it to Pat. Otherwise just leave the draft alone.",
+    "expect":"I guess if the preview is ready, I want you to send it to Pat. Otherwise, just leave the draft alone.",
+    "unsafe":"I guess if the preview is ready, I want you to send it to Sam. Otherwise, just leave the draft alone."
+  },
+  {
+    "id":"preserve-both",
+    "raw":"Could you check the two previews in the Fire Fox browser and tell me which one is easier to read? I don't want you to change either of them.",
+    "expect":"Could you check the 2 previews in the Firefox browser and tell me which one is easier to read? I don't want you to change either of them.",
+    "unsafe":"Could you check the 2 previews in the Firefox browser and tell me which one is easier to read? I don't want you to change the first one."
+  }
+]

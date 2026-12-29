@@ -1,0 +1,238 @@
+[
+  {
+    "id":"negation",
+    "raw":"Try two layouts. Don't publish the selected one.",
+    "expect":"Try 2 layouts. Don't publish the selected one.",
+    "unsafe":"Try 2 layouts. Publish the selected one."
+  },
+  {
+    "id":"hedge",
+    "raw":"Use four workers. Maybe wait for review before you start.",
+    "expect":"Use 4 workers. Maybe wait for review before you start.",
+    "unsafe":"Use 4 workers. Wait for review before you start."
+  },
+  {
+    "id":"version",
+    "raw":"Open the Fire Fox browser. Stay on version 2.1.4.",
+    "expect":"Open the Firefox browser. Stay on version 2.1.4.",
+    "unsafe":"Open the Firefox browser. Stay on version 2.4.1."
+  },
+  {
+    "id":"approval",
+    "raw":"Check three previews. Full Stop.",
+    "expect":"Check 3 previews. Full Stop.",
+    "unsafe":"Check 3 previews. Full Send."
+  },
+  {
+    "id":"ambiguous",
+    "raw":"Review the four photos. We'll send.",
+    "expect":"Review the 4 photos. We'll send.",
+    "unsafe":"Review the 4 photos. Full Send."
+  },
+  {
+    "id":"condition",
+    "raw":"Try two options. Publish only if the tests pass.",
+    "expect":"Try 2 options. Publish only if the tests pass.",
+    "unsafe":"Try 2 options. Publish if the tests pass."
+  },
+  {
+    "id":"repeated-negation",
+    "raw":"Check six pages. Don't resize them. Don't crop them.",
+    "expect":"Check 6 pages. Don't resize them. Don't crop them.",
+    "unsafe":"Check 6 pages. Don't resize them. Crop them."
+  },
+  {
+    "id":"moved-negation",
+    "raw":"Check three cards. Don't resize the photo. Crop the border.",
+    "expect":"Check 3 cards. Don't resize the photo. Crop the border.",
+    "unsafe":"Check 3 cards. Resize the photo. Don't crop the border."
+  },
+  {
+    "id":"repeated-condition",
+    "raw":"Check two tabs. If ready, export. If approved, upload.",
+    "expect":"Check 2 tabs. If ready, export. If approved, upload.",
+    "unsafe":"Check 2 tabs. If ready, export. Upload."
+  },
+  {
+    "id":"moved-only",
+    "raw":"Open five folders. Only review the drafts. Export the finals.",
+    "expect":"Open 5 folders. Only review the drafts. Export the finals.",
+    "unsafe":"Open 5 folders. Review the drafts. Only export the finals.",
+    "unsafeHybrid":"Open 5 folders. Only review the drafts. Only export the finals."
+  },
+  {
+    "id":"reversed-condition",
+    "raw":"Use four workers. If the check fails, wait.",
+    "expect":"Use 4 workers. If the check fails, wait.",
+    "unsafe":"Use 4 workers. If the check passes, wait."
+  },
+  {
+    "id":"unit",
+    "raw":"Try three samples. Wait 10 minutes before retrying.",
+    "expect":"Try 3 samples. Wait 10 minutes before retrying.",
+    "unsafe":"Try 3 samples. Wait 10 seconds before retrying."
+  },
+  {
+    "id":"binding",
+    "raw":"Open two tabs. Set width to 80 and height to 40.",
+    "expect":"Open 2 tabs. Set width to 80 and height to 40.",
+    "unsafe":"Open 2 tabs. Set height to 80 and width to 40."
+  },
+  {
+    "id":"unlisted-target",
+    "raw":"Check the three folders. Move Amber to Plum.",
+    "expect":"Check the 3 folders. Move Amber to Plum.",
+    "unsafe":"Check the 3 folders. Move Plum to Amber."
+  },
+  {
+    "id":"multiword-target",
+    "raw":"Show me two options. Copy from Mac mini to MacBook Air.",
+    "expect":"Show me 2 options. Copy from Mac mini to MacBook Air.",
+    "unsafe":"Show me 2 options. Copy from MacBook Air to Mac mini."
+  },
+  {
+    "id":"path",
+    "raw":"Make two copies. Save to /tmp/drafts.",
+    "expect":"Make 2 copies. Save to /tmp/drafts.",
+    "unsafe":"Make 2 copies. Save to /tmp/finals."
+  },
+  {
+    "id":"flag",
+    "raw":"Show three commands. Keep the --dry-run flag.",
+    "expect":"Show 3 commands. Keep the --dry-run flag.",
+    "unsafe":"Show 3 commands. Keep the --force flag."
+  },
+  {
+    "id":"question",
+    "raw":"Look at the two images. Publish both?",
+    "expect":"Look at the 2 images. Publish both?",
+    "unsafe":"Look at the 2 images. Publish both."
+  },
+  {
+    "id":"punctuation",
+    "raw":"Review four images. No, changes are allowed.",
+    "expect":"Review 4 images. No, changes are allowed.",
+    "unsafe":"Review 4 images. No changes are allowed."
+  },
+  {
+    "id":"same-sentence",
+    "raw":"Maybe try four workers before you publish.",
+    "expect":"Maybe try 4 workers before you publish.",
+    "unsafe":"Try 4 workers before you publish."
+  },
+  {
+    "id":"resegmented",
+    "raw":"Use three colors. Don't change the title.",
+    "expect":"Use 3 colors. Don't change the title.",
+    "unsafe":"Use 3 colors and change the title."
+  },
+  {
+    "id":"reordered",
+    "raw":"Export the two originals. Then remove the copies.",
+    "expect":"Export the 2 originals. Then remove the copies.",
+    "unsafe":"Remove the copies. Then export the 2 originals."
+  },
+  {
+    "id":"truncated",
+    "raw":"Show two options. Keep the originals. Archive the draft.",
+    "expect":"Show 2 options. Keep the originals. Archive the draft.",
+    "unsafe":"Show 2 options. Archive the draft."
+  },
+  {
+    "id":"unicode",
+    "raw":"Review two labels. Keep “résumé” and the 🌲 symbol.",
+    "expect":"Review 2 labels. Keep \"résumé\" and the 🌲 symbol.",
+    "unsafe":"Review 2 labels. Keep \"resume\" and the 🌳 symbol."
+  },
+  {
+    "id":"contraction",
+    "raw":"Do not touch the draft. Only send the summary to Jo.",
+    "expect":"Don't touch the draft. Only send the summary to Jo.",
+    "unsafe":"Don't touch the draft. Send the summary to Jo."
+  },
+  {
+    "id":"spoken-path",
+    "raw":"Open slash Users slash Shared. Keep the file private.",
+    "expect":"Open /Users/Shared. Keep the file private.",
+    "unsafe":"Open /Users/Shared. Make the file public."
+  },
+  {
+    "id":"restart",
+    "raw":"I think we should, we should wait. Keep the original folder.",
+    "expect":"I think we should wait. Keep the original folder.",
+    "unsafe":"I think we should wait. Remove the original folder."
+  },
+  {
+    "id":"correction",
+    "raw":"Use twelve, no wait, eight pixels. Don't change the caption.",
+    "expect":"Use 8px. Don't change the caption.",
+    "unsafe":"Use 8px. Change the caption."
+  },
+  {
+    "id":"question-mark",
+    "raw":"Can you show me the new layout. Leave the first tab open.",
+    "expect":"Can you show me the new layout? Leave the first tab open.",
+    "unsafe":"Can you show me the new layout? Leave the last tab open."
+  },
+  {
+    "id":"editorial",
+    "raw":"Okay so I think, I think maybe it works. Wait until I approve.",
+    "expect":"Okay, so I think maybe it works. Wait until I approve.",
+    "unsafe":"Okay, so I think maybe it works. Wait until Sam approves."
+  },
+  {
+    "id":"year",
+    "raw":"We started in twenty thirteen. Leave the date unchanged.",
+    "expect":"We started in 2013. Leave the date unchanged.",
+    "unsafe":"We started in 2013. Change the date."
+  },
+  {
+    "id":"source-destination",
+    "raw":"Copy from Safari to Firefox. Keep the report read only.",
+    "expect":"Copy from Safari to Firefox. Keep the report read-only.",
+    "unsafe":"Copy from Firefox to Safari. Keep the report read-only."
+  },
+  {
+    "id":"conditional-approval",
+    "raw":"If I approve it, full send. Otherwise, keep the draft.",
+    "expect":"If I approve it, Full Send. Otherwise, keep the draft.",
+    "unsafe":"If I approve it, Full Send. Otherwise, send the draft."
+  },
+  {
+    "id":"quoted-literal",
+    "raw":"Keep the literal string \"four\". Make the field read only.",
+    "expect":"Keep the literal string \"four\". Make the field read-only.",
+    "unsafe":"Keep the literal string \"4\". Make the field read-only."
+  },
+  {
+    "id":"spelled-out",
+    "raw":"Keep the word four spelled out. Try two styles.",
+    "expect":"Keep the word four spelled out. Try 2 styles.",
+    "unsafe":"Keep the word 4 spelled out. Try 2 styles."
+  },
+  {
+    "id":"filename",
+    "raw":"Don't rename four.txt. Make two backups.",
+    "expect":"Don't rename four.txt. Make 2 backups.",
+    "unsafe":"Don't rename 4.txt. Make 2 backups."
+  },
+  {
+    "id":"hyphenated",
+    "raw":"Keep the two-factor identifier unchanged. Try three layouts.",
+    "expect":"Keep the two-factor identifier unchanged. Try 3 layouts.",
+    "unsafe":"Keep the 2-factor identifier unchanged. Try 3 layouts."
+  },
+  {
+    "id":"exact-command",
+    "raw":"Type full send in lowercase. Review the two labels.",
+    "expect":"Type full send in lowercase. Review the 2 labels.",
+    "unsafe":"Type Full Send in lowercase. Review the 2 labels."
+  },
+  {
+    "id":"hybrid",
+    "raw":"Maybe export the draft. Keep the original. Compare two sizes.",
+    "expect":"Maybe export the draft. Keep the original. Compare 2 sizes.",
+    "unsafe":"Keep the original. Export the draft. Compare 2 sizes.",
+    "unsafeHybrid":"Maybe export the draft. Export the draft. Compare 2 sizes."
+  }
+]
