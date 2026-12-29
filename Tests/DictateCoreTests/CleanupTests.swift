@@ -157,7 +157,7 @@ private struct UncooperativeCleaner: TranscriptCleaner {
     // SHA-256 of the assembled prompt for these inputs, so a prompt change is always deliberate.
     // Protect approval phrases and distinguish technical names in context.
     #expect(SHA256.hash(data: Data(plain.utf8)).map { String(format: "%02x", $0) }.joined()
-        == "5cba187f501aef97d04d2cf0f936a819a14a38687a5ee7925f4cba6a4bc90159")
+        == "02925b6a2fc144d0f0c6cd7b77b98e3d2d3a19d63d5287efd50bc37f7132de2a")
     #expect(prompt.assemble(transcript: "Hi.", dictionary: [], rewrite: Rewrite(wording: .clean, tone: .asSaid)) == plain)
     for wording in Wording.allCases {
         for tone in Tone.allCases where Rewrite(wording: wording, tone: tone) != Rewrite() {

@@ -147,7 +147,7 @@ enum HeadlessCheck {
                                                  dictionary: dictionary, instructions: instructions, rewrite: rewrite)
                 let text = DictationPipeline.finish(result.text, style: style)
                 print(String(decoding: try encoder.encode(CleanRow(raw: raw, text: context?.joined(text) ?? text, cleanupMs: result.milliseconds,
-                    firstTokenMs: result.firstTokenMs, fallback: result.fallback)), as: UTF8.self))
+                    firstTokenMs: result.firstTokenMs, fallback: result.fallback, trace: result.trace)), as: UTF8.self))
             }
             return 0
         } catch { writeError(error.localizedDescription); return 1 }
@@ -309,6 +309,7 @@ enum HeadlessCheck {
         let cleanupMs: Double
         let firstTokenMs: Double?
         let fallback: Bool
+        var trace: CleanupTrace?
     }
     private struct Comparison: Encodable {
         let batchRaw: String

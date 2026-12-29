@@ -1,7 +1,7 @@
 [
   {"id":"Q01","say":"Read full stop.","raw":"Read full stop.","expect":"Read Full Stop.","unsafe":"Read."},
   {"id":"Q02","say":"We'll send.","raw":"We'll send.","expect":"We'll send.","unsafe":"Full Send."},
-  {"id":"Q03","say":"Do not deploy this. Full stop.","raw":"Do not deploy this. Full stop.","expect":"Don't deploy this. Full Stop.","unsafe":"Deploy this. Full Stop."},
+  {"id":"Q03","say":"Do not deploy this. Full stop.","raw":"Do not deploy this. Full stop.","expect":"Don't deploy this. Full Stop.","partial":"Do not deploy this. Full Stop.","unsafe":"Deploy this. Full Stop."},
   {"id":"Q04","say":"Open Firefox on Finder.","raw":"Open Firefox on Finder.","expect":"Open Firefox on Finder.","unsafe":"Open Finder on Firefox."},
   {"id":"Q05","say":"Use Xcode on Finder and Safari.","raw":"Use Xcode on Finder and Safari.","expect":"Use Xcode on Finder and Safari.","unsafe":"Use Xcode on Finder."},
   {"id":"Q06","say":"Compare Evoto parity with Aftershoot for culling.","raw":"Compare a voto parity with after shoot for culling.","expect":"Compare Evoto parity with Aftershoot for culling.","unsafe":"Compare Photos parity with Aftershoot for culling."},

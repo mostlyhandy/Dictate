@@ -25,11 +25,12 @@ public struct CleanupResult: Sendable {
     public var reason: CleanupFallback? = nil
     /// Words cut from the edges of Luna's reply because the field already had them.
     public var trimmed: String? = nil
+    public internal(set) var trace = CleanupTrace()
 }
 
 /// Why cleanup fell back to the raw transcript. Kept in history, since a fallback is otherwise invisible.
 public struct CleanupFallback: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case timeout, rejected, usageLimit, chatGPT, signedOut, failed }
+    public enum Kind: String, Codable, Sendable, CaseIterable { case timeout, rejected, usageLimit, chatGPT, signedOut, failed }
     public let kind: Kind
     public let detail: String
     public init(_ kind: Kind, _ detail: String) { self.kind = kind; self.detail = detail }
@@ -81,7 +82,7 @@ public enum Cleanup {
     }
 
     // "one" is left out: "this one" must stay a word.
-    private static let numberWords: Set<String> = ["two", "three", "four", "five", "six", "seven", "eight", "nine",
+    static let numberWords: Set<String> = ["two", "three", "four", "five", "six", "seven", "eight", "nine",
         "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
         "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "thousand", "million", "billion"]
 
@@ -124,6 +125,7 @@ public enum Cleanup {
     /// Removes um, uh, er, ah and hmm, and a "yeah" trailing off at the end, from text Luna didn't clean
     /// (timeouts, skips) and as a backstop on text she did. Lowercase or capitalized only, so "ER" survives.
     public static func stripFillers(_ text: String) -> String {
+        guard !text.contains(/[\u{E000}\u{E001}]/) else { return text }
         // Hyphenated words ("Uh-huh", "Mm-hmm", "uh-oh") are words, not fillers: set them aside so the
         // patterns below can't cut them in half ("Mm-hmm." became "Mm-."). Swift Regex has no lookbehind.
         var compounds: [String] = []
@@ -141,10 +143,10 @@ public enum Cleanup {
         text = text.replacing(/,?\s*\b(?:[Uu]m+|[Uu]h+|[Ee]rm|[Ee]r+|[Aa]h+|[Hh]m+)\b,?(?=\s*[.!?])/, with: "")
         text = text.replacing(/\b(?:[Uu]m+|[Uu]h+|[Ee]rm|[Ee]r+|[Aa]h+|[Hh]m+)\b[,…]*\s*/, with: "")
         // A lone "Yeah." is an answer; one after other words is him trailing off.
-        let trailing = text.replacing(/([\p{L}\p{N}.!?\x{E001}]),?\s+(?:(?:[Ss]o|[Aa]nd),?\s+)?[Yy]eah[.!]*\s*$/, with: { $0.output.1 })
-        if trailing != text {
+        let trailing = text.replacing(/([\p{L}\p{N}.!?\x{E001}\x{E003}]),?\s+(?:(?:[Ss]o|[Aa]nd),?\s+)?[Yy]eah[.!]*\s*$/, with: { $0.output.1 })
+        if trailing != text && !text.contains(/(?i)\b(?:answer|reply|response|said|say|word|means?|is|was|type|write)\s+(?:is\s+)?yeah[.!]*\s*$/) {
             text = trailing
-            if let last = text.last, last.isLetter || last.isNumber || last == "\u{E001}" { text += "." }
+            if let last = text.last, last.isLetter || last.isNumber || last == "\u{E001}" || last == "\u{E003}" { text += "." }
         }
         text = text.replacing(/\x{E000}(\d+)\x{E001}/) { compounds[Int($0.output.1)!] }
         return text.trimmingCharacters(in: .whitespaces)
@@ -163,7 +165,8 @@ public enum Cleanup {
     /// Whether a reply must be shown to be the dictation, cleaned. Edits are free to change everything.
     public enum ReplyCheck: Sendable {
         case unchecked
-        case dictation(context: CursorContext?, agent: Bool = true, dictionary: [String] = [], aliases: [String: String] = [:])
+        case dictation(context: CursorContext?, agent: Bool = true, dictionary: [String] = [],
+                       aliases: [String: String] = [:], strict: Bool = true, casual: Bool = false)
     }
 
     private static let fillers: Set<String> = ["um", "umm", "uh", "uhh", "er", "erm", "ah", "hmm", "hm"]
@@ -310,10 +313,12 @@ public enum Cleanup {
                            hedgeAfter: Double? = hedgeSeconds, check: ReplyCheck = .unchecked) async -> CleanupResult {
         let start = ContinuousClock.now
         let budget = timeout ?? timeoutSeconds(for: raw)
+        // The deadline can win while a retry is still in flight.
+        let trace = Mutex(CleanupTrace())
         @Sendable func validated(_ reply: CleanerReply) throws -> CleanupResult {
             var text = normalize(reply.text), trimmed: String?
             guard !text.isEmpty else { throw DictateError.message("Empty cleanup result") }
-            if case .dictation(let context, let agent, let dictionary, let aliases) = check {
+            if case .dictation(let context, let agent, let dictionary, let aliases, let strict, let casual) = check {
                 // Trim first, then judge what would be pasted: a reply with the field echoed after his
                 // words is his words once the echo is cut.
                 if let context {
@@ -322,13 +327,24 @@ public enum Cleanup {
                 }
                 // Judge the spelling that will be pasted, even if cleanup undid an approved correction.
                 if agent { text = Personalization.restoring(aliases, in: text) }
-                if let reason = rejection(of: text, raw: raw, context: context) { throw Rejection(reason: reason) }
-                if agent, let reason = DictationQuality.risk(raw: raw, reply: text, dictionary: dictionary) {
-                    throw Rejection(reason: reason, retryable: !DictationQuality.ambiguous(raw))
+                if let reason = rejection(of: text, raw: raw, context: context) {
+                    trace.withLock { $0.issues.append(.structure) }
+                    throw Rejection(reason: reason)
+                }
+                if agent, let issue = AgentEdits.issue(raw, text, dictionary: dictionary, strict: strict, casual: casual) {
+                    trace.withLock { $0.issues.append(issue) }
+                    let standalone = context.map { $0.before.isEmpty && $0.after.isEmpty } ?? true
+                    guard strict, standalone, aliases.isEmpty,
+                          let recovered = AgentEdits.recover(raw, text, dictionary: dictionary),
+                          rejection(of: recovered, raw: raw, context: context) == nil else {
+                        throw Rejection(reason: issue.rawValue, retryable: !DictationQuality.ambiguous(raw))
+                    }
+                    text = recovered
+                    trace.withLock { $0.partial = true }
                 }
             }
             return CleanupResult(text: text, milliseconds: elapsedMs(since: start), fallback: false,
-                                 firstTokenMs: reply.firstTokenMs, trimmed: trimmed)
+                                 firstTokenMs: reply.firstTokenMs, trimmed: trimmed, trace: trace.withLock { $0 })
         }
         do {
             return try await withTimeout(seconds: budget) {
@@ -346,6 +362,7 @@ public enum Cleanup {
                         Keep the exact words in order, including negatives, qualifications, names and numbers. \
                         Only fix punctuation, capitalization and obvious filler sounds. Return only the cleaned text.
                         """
+                    trace.withLock { $0.retries += 1 }
                     var revision = try await cleaner.clean(prompt: retry)
                     revision.firstTokenMs = reply.firstTokenMs
                     return try validated(revision)
@@ -354,8 +371,12 @@ public enum Cleanup {
         } catch {
             // Kept in history too; stderr is visible in headless runs.
             FileHandle.standardError.write(Data("cleanup fallback: \(CleanupFallback.from(error).kind.rawValue)\n".utf8))
+            let failure = CleanupFallback.from(error)
+            var report = trace.withLock { $0 }
+            if failure.kind != .rejected { report.failures.append(failure.kind) }
+            report.partial = false
             return CleanupResult(text: raw, milliseconds: elapsedMs(since: start), fallback: true,
-                                 reason: .from(error))
+                                 reason: failure, trace: report)
         }
     }
 }

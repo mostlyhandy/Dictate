@@ -5,7 +5,7 @@ import SwiftUI
 // never enter the index. Dictionary and History have separate content filters.
 struct SettingsMatch: Identifiable {
     enum Target: Hashable {
-        case microphone, accessibility, globe, shortcuts, account, cleanup, privacy
+        case microphone, accessibility, globe, shortcuts, account, cleanup, privacy, metrics
         case voice, speed, replies, style, rules, restore, learning, saved, sync, backup
     }
 
@@ -29,6 +29,7 @@ struct SettingsMatch: Identifiable {
         .init(.general, "Keyboard shortcuts", .shortcuts, "hotkeys fn shift option esc hands free double tap cancel edit selection dictate"),
         .init(.cleanup, "ChatGPT account", .account, "openai sign in sign out login logout plan"),
         .init(.cleanup, "Automatic cleanup", .cleanup, "automatically clean up dictation chatgpt"),
+        .init(.cleanup, "Agent cleanup statistics", .metrics, "performance metrics latency timing retries recovery rejections failures fallback"),
         .init(.cleanup, "Privacy", .privacy, "what leaves this mac separate requests local offline audio data openai cursor context"),
         .init(.reading, "Voice", .voice, "preview aloud speech kokoro accent " + ReadVoice.allCases.map { "\($0.name) \($0.accent)" }.joined(separator: " ")),
         .init(.reading, "Reading speed", .speed, "playback voice rate slower faster"),

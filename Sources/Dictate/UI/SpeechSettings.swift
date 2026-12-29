@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CleanupPane: View {
     @Bindable var model: DictationModel
+    private var confirmingReset = SwiftUI.State(initialValue: false)
 
     var body: some View {
         Form {
@@ -38,6 +39,41 @@ struct CleanupPane: View {
                 Text("Privacy")
             } footer: {
                 Text("Sign out to disable all ChatGPT requests.")
+            }
+            Section {
+                let stats = model.cleanupMetrics
+                LabeledContent("Cleanups", value: "\(stats.attempts)")
+                if stats.attempts > 0 {
+                    LabeledContent("Average cleanup time", value: String(format: "%.2f s", stats.meanMs / 1000))
+                    LabeledContent("Extra passes after rejection", value: "\(stats.retries)")
+                    LabeledContent("Fully recovered after retry", value: "\(stats.recovered)")
+                    LabeledContent("Partially cleaned", value: "\(stats.partial)")
+                    LabeledContent("Used original", value: "\(stats.fallbacks)")
+                    if !stats.issues.isEmpty || !stats.failures.isEmpty {
+                        DisclosureGroup("Rejected replies and request errors") {
+                            ForEach(AgentIssue.allCases, id: \.self) { issue in
+                                if let count = stats.issues[issue] {
+                                    LabeledContent(issue.rawValue.capitalized, value: "\(count)")
+                                }
+                            }
+                            ForEach(CleanupFallback.Kind.allCases, id: \.self) { kind in
+                                if let count = stats.failures[kind] {
+                                    let title = CleanupFallback(kind, "").notice.components(separatedBy: ";")[0]
+                                    LabeledContent(title, value: "\(count)")
+                                }
+                            }
+                        }
+                    }
+                    Button("Reset Statistics…") { confirmingReset.wrappedValue = true }
+                        .confirmationDialog("Reset cleanup statistics on this Mac?", isPresented: confirmingReset.projectedValue,
+                                            titleVisibility: .visible) {
+                            Button("Reset Statistics", role: .destructive) { model.resetCleanupMetrics() }
+                        } message: { Text("Your dictation history will stay unchanged.") }
+                }
+            } header: {
+                Text("Agent cleanup statistics").id(SettingsMatch.Target.metrics)
+            } footer: {
+                Text("Only counts and time are saved on this Mac, even when History is off. A cleanup can include several passages and retries.")
             }
         }
     }
