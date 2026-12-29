@@ -16,7 +16,9 @@ In **Settings → Styles**, choose the wording, tone, and instructions for each 
 
 Dictate uses nearby words to recognize app names, including photo editors and browsers. It treats explicit “Full Send” and “Full Stop” as instructions. If you see a wording notice, check whether the recognizer heard something ambiguous such as “we’ll send”. Dictate never presses Return for you.
 
-Agent cleanup checks for changed instructions, conditions, qualifications, known targets and quantities after removing cursor echoes. If a check fails, Dictate keeps the original transcript with its usual filler removal. History shows the reason. These checks are heuristics. They cannot detect every change in meaning or recover a phrase the recognizer never heard. Review consequential requests before sending.
+Agent cleanup checks for changed instructions, conditions, qualifications, known targets and quantities after removing cursor echoes. If a reply fails one of these checks in the first half of the time available, Dictate can ask ChatGPT once more for a minimal edit of the same passage. The extra request counts toward your plan usage. The retry shares the original deadline and must pass the same checks. Ambiguous approval language skips the retry.
+
+If cleanup still fails, Dictate keeps the original transcript with its usual filler removal. History shows the reason. These checks are heuristics. They cannot detect every change in meaning or recover a phrase the recognizer never heard. Review consequential requests before sending.
 
 ## Learning from T3 corrections
 

@@ -223,6 +223,7 @@ public enum Cleanup {
 
     struct Rejection: LocalizedError {
         let reason: String
+        var retryable = false
         var errorDescription: String? { "Rejected cleanup: \(reason)" }
     }
 
@@ -308,10 +309,8 @@ public enum Cleanup {
     public static func run(raw: String, prompt: String, cleaner: any TranscriptCleaner, timeout: Double? = nil,
                            hedgeAfter: Double? = hedgeSeconds, check: ReplyCheck = .unchecked) async -> CleanupResult {
         let start = ContinuousClock.now
-        do {
-            let reply = try await withTimeout(seconds: timeout ?? timeoutSeconds(for: raw)) {
-                try await hedged(prompt: prompt, cleaner: cleaner, after: hedgeAfter)
-            }
+        let budget = timeout ?? timeoutSeconds(for: raw)
+        @Sendable func validated(_ reply: CleanerReply) throws -> CleanupResult {
             var text = normalize(reply.text), trimmed: String?
             guard !text.isEmpty else { throw DictateError.message("Empty cleanup result") }
             if case .dictation(let context, let agent, let dictionary, let aliases) = check {
@@ -325,11 +324,33 @@ public enum Cleanup {
                 if agent { text = Personalization.restoring(aliases, in: text) }
                 if let reason = rejection(of: text, raw: raw, context: context) { throw Rejection(reason: reason) }
                 if agent, let reason = DictationQuality.risk(raw: raw, reply: text, dictionary: dictionary) {
-                    throw Rejection(reason: reason)
+                    throw Rejection(reason: reason, retryable: !DictationQuality.ambiguous(raw))
                 }
             }
             return CleanupResult(text: text, milliseconds: elapsedMs(since: start), fallback: false,
                                  firstTokenMs: reply.firstTokenMs, trimmed: trimmed)
+        }
+        do {
+            return try await withTimeout(seconds: budget) {
+                let reply = try await hedged(prompt: prompt, cleaner: cleaner, after: hedgeAfter)
+                do { return try validated(reply) }
+                catch let rejection as Rejection {
+                    // Allow one conservative pass only if another request of the same duration
+                    // would fit. Share the original deadline and never feed back rejected text.
+                    guard rejection.retryable, start.duration(to: .now) < .seconds(budget / 2) else { throw rejection }
+                    try Task.checkCancellation()
+                    let retry = prompt + """
+
+
+                        A previous cleanup \(rejection.reason). Make a minimal edit of the original transcript. \
+                        Keep the exact words in order, including negatives, qualifications, names and numbers. \
+                        Only fix punctuation, capitalization and obvious filler sounds. Return only the cleaned text.
+                        """
+                    var revision = try await cleaner.clean(prompt: retry)
+                    revision.firstTokenMs = reply.firstTokenMs
+                    return try validated(revision)
+                }
+            }
         } catch {
             // Kept in history too; stderr is visible in headless runs.
             FileHandle.standardError.write(Data("cleanup fallback: \(CleanupFallback.from(error).kind.rawValue)\n".utf8))

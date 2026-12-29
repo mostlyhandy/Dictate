@@ -79,11 +79,18 @@ private func learned(_ paste: String, _ sent: String, raw: String? = nil,
     #expect(loaded.finish("Is this ready?") == "Is this ready?")
 }
 
-private struct PreferenceCleaner: TranscriptCleaner {
+private actor PreferenceCleaner: TranscriptCleaner {
     let expected: String
     let reply: String
+    private var first = true
+    init(expected: String, reply: String) {
+        self.expected = expected
+        self.reply = reply
+    }
     func clean(prompt: String, onText: @escaping @Sendable () -> Void) async throws -> CleanerReply {
-        #expect(prompt == expected)
+        if first { #expect(prompt == expected) }
+        else { #expect(prompt.hasPrefix(expected + "\n\n")) }
+        first = false
         return CleanerReply(text: reply)
     }
 }

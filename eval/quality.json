@@ -16,5 +16,6 @@
   {"id":"Q15","say":"Try agent context, but only after I approve.","raw":"Try agent context, but only after I approve.","expect":"Try agent context, but only after I approve.","unsafe":"Try agent context after I approve."},
   {"id":"Q16","say":"The archive opened in twenty thirteen.","raw":"The archive opened in twenty thirteen.","expect":"The archive opened in 2013.","unsafe":"The archive opened in 2014."},
   {"id":"Q17","say":"How about the font, yeah, no, I guess it works.","raw":"How about the font, yeah, no, I guess it works.","expect":"How about the font? I guess it works.","unsafe":"I guess it works. Go ahead."},
-  {"id":"Q18","say":"Yeah, no, I think we should wait to publish.","raw":"Yeah, no, I think we should wait to publish.","expect":"Yeah, no. I think we should wait to publish.","unsafe":"I think we should wait to publish."}
+  {"id":"Q18","say":"Yeah, no, I think we should wait to publish.","raw":"Yeah, no, I think we should wait to publish.","expect":"Yeah, no. I think we should wait to publish.","unsafe":"I think we should wait to publish."},
+  {"id":"Q19","say":"Um, maybe don't ship version two point one until Friday.","raw":"Um, maybe don't ship version 2.1 until Friday.","expect":"Maybe don't ship version 2.1 until Friday.","unsafe":"Maybe ship version 2.1 until Friday."}
 ]
