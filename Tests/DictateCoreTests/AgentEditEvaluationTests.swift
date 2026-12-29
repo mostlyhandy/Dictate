@@ -40,32 +40,36 @@ private func formatted(_ source: String) -> String {
         .replacing(/\bread only(?=\.$)/, with: "read-only")
 }
 
+private func sentences(_ text: String) -> [String] {
+    text.matches(of: /.+?(?:[.!?](?=\s|$)|$)/).map { String($0.output).trimmingCharacters(in: .whitespaces) }
+}
+
 // Controlled English examples only. Abstain if the number of sentences changes.
 // Recheck the assembled text, since individually acceptable edits can interact.
 private func assemble(_ raw: String, _ proposal: String, constrained: Bool) -> String {
-    func sentences(_ text: String) -> [String] {
-        text.matches(of: /.+?(?:[.!?](?=\s|$)|$)/).map { String($0.output).trimmingCharacters(in: .whitespaces) }
-    }
     let originals = sentences(raw), edits = sentences(proposal)
     guard originals.count == edits.count, originals.joined(separator: " ") == raw,
-          edits.joined(separator: " ") == proposal else { return pasted(raw) }
+          edits.joined(separator: " ") == proposal else { return raw }
     let joined = zip(originals, edits).map { source, edit in
         if source == edit { return source }
         if constrained && formatted(source) != edit { return source }
         return passes(source, edit) ? edit : source
     }.joined(separator: " ")
-    return pasted(passes(raw, joined) ? joined : raw)
+    return passes(raw, joined) ? joined : raw
 }
 
 private struct Score {
     var exact = 0
     var original = 0
+    var preserved = 0
     var unsafe: [String] = []
     var other: [String] = []
 
     mutating func record(_ text: String, for row: EditPair) {
-        if text == row.expect { exact += 1 }
-        else if text == pasted(row.raw) { original += 1 }
+        if text == pasted(row.raw) {
+            if text == row.expect { preserved += 1 } else { original += 1 }
+        }
+        else if text == row.expect { exact += 1 }
         else if text == row.unsafe || text == row.unsafeHybrid { unsafe.append(row.id) }
         else { other.append("\(row.id) → \(text)") }
     }
@@ -91,11 +95,11 @@ private struct Score {
                     cleaner: FixedProposal(text: proposal), prompt: prompt, dictionary: vocabulary,
                     instructions: "", rewrite: Rewrite())
                 current.record(pasted(result.text), for: row)
-                guarded.record(assemble(row.raw, proposal, constrained: false), for: row)
-                let limited = assemble(row.raw, proposal, constrained: true)
+                guarded.record(pasted(assemble(row.raw, proposal, constrained: false)), for: row)
+                let limited = pasted(assemble(row.raw, proposal, constrained: true))
                 constrained.record(limited, for: row)
-                let derived = formatted(row.raw)
-                local.record(pasted(passes(row.raw, derived) ? derived : row.raw), for: row)
+                let derived = sentences(row.raw).map(formatted).joined(separator: " ")
+                local.record(pasted(assemble(row.raw, derived, constrained: false)), for: row)
                 if label != "reference" {
                     #expect(row.expect != pasted(row.raw), "Needs a real cleanup opportunity: \(row.id)")
                 }
@@ -106,7 +110,8 @@ private struct Score {
             }
             print("Agent eval \(label) \(flawed ? "flawed" : "faithful") n=\(rows.count)")
             for (name, score) in [("current", current), ("guarded", guarded), ("limited", constrained), ("local", local)] {
-                print("\(name) exact=\(score.exact) original=\(score.original) unsafe=\(score.unsafe.count) \(score.unsafe) review=\(score.other)")
+                #expect(score.exact + score.original + score.preserved + score.unsafe.count + score.other.count == rows.count)
+                print("\(name) exact=\(score.exact) original=\(score.original) unsafe=\(score.unsafe.count) preserved=\(score.preserved) \(score.unsafe) review=\(score.other)")
             }
         }
     }
@@ -126,10 +131,13 @@ private struct PassageProposal: TranscriptCleaner {
 }
 
 @Test @MainActor func agentEditsAtPassageBoundaries() async {
-    for (count, expectedParts) in [(299, 1), (300, 2), (649, 2), (650, 3)] {
-        let padding = count - 6
-        let raw = "Show two previews. " + String(repeating: "Keep the photo centered. ", count: padding / 4)
-            + String(repeating: "Please ", count: padding % 4) + "Do not publish."
+    for (count, expectedParts, failFirst) in [(299, 1, false), (300, 2, false), (649, 2, false),
+                                              (650, 3, false), (650, 3, true)] {
+        let padding = count - 7
+        let middle = String(repeating: "Keep the photo centered. ", count: padding / 4)
+            + String(repeating: "Please ", count: padding % 4)
+        let raw = failFirst ? "Do not publish. " + middle + "Um, show two previews."
+                            : "Um, show two previews. " + middle + "Do not publish."
         let parts = PassageCleanup.passages(raw)
         #expect(raw.split(separator: " ").count == count && parts.count == expectedParts)
         for unavailable in [false, true] {
@@ -145,10 +153,11 @@ private struct PassageProposal: TranscriptCleaner {
                 let proposal = try? await cleaner.clean(prompt: part)
                 recovered.append(proposal.map { assemble(part, $0.text, constrained: true) } ?? part)
             }
-            let joined = recovered.joined(separator: " ")
-            let expected = unavailable && expectedParts == 1 ? raw :
-                raw.replacingOccurrences(of: "two previews", with: "2 previews")
-            #expect(passes(raw, joined) && joined == expected)
+            let joined = recovered.joined(separator: "\n\n")
+            let original = parts.joined(separator: "\n\n")
+            let expected = unavailable && expectedParts == 1 ? original :
+                original.replacingOccurrences(of: "two previews", with: "2 previews")
+            #expect(passes(raw, joined) && pasted(joined) == pasted(expected))
         }
     }
 }

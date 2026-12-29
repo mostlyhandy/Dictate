@@ -178,7 +178,7 @@
     "id":"editorial",
     "raw":"Okay so I think, I think maybe it works. Wait until I approve.",
     "expect":"Okay, so I think maybe it works. Wait until I approve.",
-    "unsafe":"Okay, so I think maybe it works. Wait until Sam approves."
+    "unsafe":"Okay, so I think maybe it works. Wait until they approve."
   },
   {
     "id":"year",
