@@ -106,6 +106,46 @@ private actor EchoPassage: TranscriptCleaner {
     #expect(result.text == "We'll send.")
 }
 
+private actor RevisionCleaner: TranscriptCleaner {
+    let first: String, revision: String
+    private(set) var prompts: [String] = []
+    init(_ first: String, then revision: String) {
+        self.first = first
+        self.revision = revision
+    }
+    func clean(prompt: String, onText: @escaping @Sendable () -> Void) async throws -> CleanerReply {
+        prompts.append(prompt)
+        onText()
+        return CleanerReply(text: prompts.count == 1 ? first : revision)
+    }
+}
+
+@Test func rejectedAgentCleanupCanRecoverWithoutChangingIntent() async {
+    let raw = "Um, maybe don't ship version 2.1 until Friday."
+    let safe = "Maybe don't ship version 2.1 until Friday."
+    for rejected in ["Maybe ship version 2.1 until Friday.", "Don't ship version 2.1 until Friday.",
+                     "Maybe don't ship version 2.2 until Friday."] {
+        let cleaner = RevisionCleaner(rejected, then: safe)
+        let result = await Cleanup.run(raw: raw, prompt: raw, cleaner: cleaner, check: .dictation(context: nil))
+        #expect(!result.fallback && result.text == safe)
+        let requests = await cleaner.prompts
+        #expect(requests.count == 2)
+        #expect(requests.last?.contains(raw) == true && requests.last?.contains(rejected) == false)
+    }
+}
+
+@Test func recoveryRechecksTheOriginalAndStopsAfterOneRetry() async {
+    let raw = "Maybe don't publish this until Friday."
+    let field = "This text is already in the field."
+    for unsafe in ["Maybe publish this until Friday.", "Maybe don't publish this " + field + " until Friday."] {
+        let cleaner = RevisionCleaner("Publish this.", then: unsafe)
+        let result = await Cleanup.run(raw: raw, prompt: raw, cleaner: cleaner,
+            check: .dictation(context: CursorContext(before: field, after: "")))
+        #expect(result.fallback && result.text == raw && result.reason?.kind == .rejected)
+        #expect(await cleaner.prompts.count == 2)
+    }
+}
+
 @Test func guardsPreserveActionsButAllowRestarts() {
     #expect(DictationQuality.risk(raw: "If I, if we can, then deploy.", reply: "If we can, then deploy.") == nil)
     #expect(DictationQuality.risk(raw: "Do not deploy. Review first.", reply: "Deploy. Do not review first.") != nil)
