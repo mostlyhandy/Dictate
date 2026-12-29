@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import os
 
 @MainActor
 public final class FnEventMonitor {
@@ -9,6 +10,12 @@ public final class FnEventMonitor {
     private var gesture = FnGesture()
     private var fnDown = false
     private var inputCount: UInt = 0
+    private var generation: UInt = 0
+    private static let log = Logger(subsystem: "com.mostlyhandy.dictate", category: "Recording")
+    var holdStartedAt: TimeInterval? {
+        if case .held(let since) = gesture.state { return since }
+        return nil
+    }
     var userInputCount: UInt? {
         guard let tap, CGEvent.tapIsEnabled(tap: tap) else { return nil }
         return inputCount
@@ -58,6 +65,7 @@ public final class FnEventMonitor {
         chord.reset()
     }
     public func stop() {
+        generation &+= 1
         reset()
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         if let tap { CFMachPortInvalidate(tap) }
@@ -69,36 +77,58 @@ public final class FnEventMonitor {
            event.getIntegerValueField(.eventSourceUserData) != DictationPasteboard.syntheticEventTag {
             inputCount &+= 1
         }
+        // Opening or closing AVAudioEngine can take longer than the system's
+        // event-tap deadline. Return the original event immediately and process
+        // snapshots in order. A stopped monitor must not replay queued input.
+        let session = generation
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             inputCount &+= 1
-            feed(.escape, at: ProcessInfo.processInfo.systemUptime)
-            reset(); fnDown = false
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            let down = CGEventSource.flagsState(.hidSystemState).contains(.maskSecondaryFn)
+            let time = ProcessInfo.processInfo.systemUptime
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.generation == session else { return }
+                Self.log.notice("Fn monitor interrupted, held \(down)")
+                self.fnDown = down
+                if !down { self.chord.reset() }
+                for action in self.gesture.interrupted(fnHeld: down, at: time) { self.onAction?(action) }
+            }
             return
         }
+        guard type == .flagsChanged || type == .keyDown else { return }
         let time = Double(event.timestamp) / 1e9
-        if type == .flagsChanged {
-            let down = event.flags.contains(.maskSecondaryFn)
-            let keycode = event.getIntegerValueField(.keyboardEventKeycode)
+        let modifiers = type == .flagsChanged
+        let keycode = event.getIntegerValueField(.keyboardEventKeycode)
+        let flags = event.flags
+        let repeated = !modifiers && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.generation == session else { return }
+            self.process(modifiers: modifiers, keycode: keycode, flags: flags, repeated: repeated, at: time)
+        }
+    }
+
+    private func process(modifiers: Bool, keycode: Int64, flags: CGEventFlags, repeated: Bool, at time: TimeInterval) {
+        if modifiers {
+            let down = flags.contains(.maskSecondaryFn)
             if down != fnDown {
                 fnDown = down
                 if down {
                     // ⌥ already held: a read chord, and no recording starts.
-                    if chord.handle(.fnDown(optionHeld: event.flags.contains(.maskAlternate)), at: time) == .read {
+                    if chord.handle(.fnDown(optionHeld: flags.contains(.maskAlternate)), at: time) == .read {
                         onRead?(); return
                     }
                     feed(.down, at: time)
-                    if event.flags.contains(.maskShift) { onShift?() }
+                    if flags.contains(.maskShift) { onShift?() }
                 } else {
                     if chord.handle(.fnUp, at: time) == .swallow { return }
                     feed(.up, at: time)
                 }
             } else if keycode == 56 || keycode == 60 {
                 // Shift alone is not a shortcut, so it marks an edit instead of cancelling.
-                if down, event.flags.contains(.maskShift) { onShift?() }
+                if down, flags.contains(.maskShift) { onShift?() }
             } else if down, keycode == 58 || keycode == 61 {
                 if chord.inReadPress { return }
-                guard event.flags.contains(.maskAlternate) else { feed(.otherKey, at: time); return }
+                guard flags.contains(.maskAlternate) else { feed(.otherKey, at: time); return }
                 var recording = false
                 if case .held = gesture.state { recording = true }
                 switch chord.handle(.optionDown, at: time, recordingFromThisPress: recording) {
@@ -114,12 +144,11 @@ public final class FnEventMonitor {
             } else if down, keycode != 63 {
                 feed(.otherKey, at: time)
             }
-        } else if type == .keyDown {
-            if event.getIntegerValueField(.keyboardEventKeycode) == 36,
-               !event.flags.contains(.maskShift), event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+        } else {
+            if keycode == 36, !flags.contains(.maskShift), !repeated {
                 onReturn?()
             }
-            let escape = event.getIntegerValueField(.keyboardEventKeycode) == 53
+            let escape = keycode == 53
             if escape {
                 var tapPending = false
                 if case .provisional = gesture.state { tapPending = true }

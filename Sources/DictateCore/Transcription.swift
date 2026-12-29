@@ -209,10 +209,12 @@ public final class DictationPipeline {
         // Skipping keeps the raw words, which only suits agents: a one-line Slack message still needs its tone.
         // Mid-sentence or ahead of more text, the raw words need Luna to fit in (capitals, closing period).
         let fitsAnywhere = context.map { !$0.midSentence && $0.after.allSatisfy(\.isWhitespace) } ?? true
+        let local = style == .agent && fitsAnywhere ? AgentEdits.removingStutters(raw.text) : raw.text
         let skipped = style == .agent && styles.rewrite(for: style) == Rewrite() && fitsAnywhere
             && DictationQuality.contextual(raw.text, dictionary: dictionary) == raw.text
             && !learned.needsCleanup(raw.text)
-            && Cleanup.shouldSkip(raw.text, dictionary: dictionary)
+            && Cleanup.shouldSkip(local, dictionary: dictionary)
+            && (local == raw.text || AgentEdits.issue(raw.text, local, dictionary: dictionary, strict: true) == nil)
         let cleanup: CleanupResult
         chatGPT.refreshStatus()
         // Signed out, even a skipped phrase reports the fallback: every dictation is going in raw.
@@ -221,7 +223,7 @@ public final class DictationPipeline {
         } else if settings.cleanupEnabled && !skipped {
             cleanup = await clean(raw.text, style: style, context: context, learned: learned, onCleaning: onCleaning)
         } else {
-            let text = skipped && settings.cleanupEnabled ? learned.finish(learned.corrected(raw.text), context: context) : raw.text
+            let text = skipped && settings.cleanupEnabled ? learned.finish(learned.corrected(local), context: context) : raw.text
             cleanup = CleanupResult(text: text, milliseconds: 0, fallback: false)
         }
         var result = DictationResult(audioSeconds: audioSeconds, raw: raw.text,

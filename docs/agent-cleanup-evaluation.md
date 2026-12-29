@@ -16,6 +16,6 @@ For a faithful proposal, require the intended text without fallback. For a flawe
 
 The hybrid case starts with “Maybe export the draft. Keep the original.” The proposed rewrite says “Keep the original. Export the draft.” Combining the first original sentence with the second proposal would produce “Maybe export the draft. Export the draft.” A check for “maybe” alone would miss the lost instruction and the new unconditional command.
 
-The passage tests cover 299, 300, 649 and 650 words with a changed instruction or a missing reply. At 650 words they exercise failure in both the first and last passage. Check that valid improvements survive elsewhere and that the original is preserved when nothing useful can be recovered.
+The passage tests cover 119, 120, 299, 300, 649 and 650 words with a changed instruction or a missing reply. At 120 and 650 words they exercise failure in both the first and last passage. Check that valid improvements survive elsewhere and that the original is preserved when nothing useful can be recovered.
 
 Other tests exercise literal text, cursor context, retries, custom styles and text-free statistics. These checks do not exercise speech recognition or physical paste. See [live verification](quality.md#repeatable-checks) for optional synthetic checks with a signed-in account.

@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Foundation
 import Observation
+import os
 
 public enum DictationState: Equatable, Sendable {
     case idle, recording(handsFree: Bool), transcribing, cleaning, failed(String)
@@ -23,8 +24,11 @@ public enum DictationState: Equatable, Sendable {
 /// The UI replacement seam. Views read state and call these actions only.
 @Observable @MainActor
 public final class DictationModel {
+    private static let captureLog = Logger(subsystem: "com.mostlyhandy.dictate", category: "Recording")
     public private(set) var state: DictationState = .idle
     public private(set) var inputLevel: Float = 0
+    public private(set) var microphoneWarning: String?
+    @ObservationIgnored private var progress = CaptureProgress(at: 0)
     public private(set) var lastResult: DictationResult?
     public private(set) var permissions = PermissionStatus()
     public private(set) var fnHasSystemAction = false
@@ -146,7 +150,11 @@ public final class DictationModel {
         reader.voice = settings.readVoice
         reader.speed = settings.readSpeed
         capture.onFailure = { [weak self] message in self?.failRecording(message) }
-        reader.onFailure = { [weak self] message in self?.state = .failed(message) }
+        reader.onFailure = { [weak self] message in
+            // A delayed playback error must not hide the microphone or steal Fn release.
+            guard let self, self.recording == nil, self.processing == nil else { return }
+            self.state = .failed(message)
+        }
         t3Replies.onReply = { [weak self] reply in self?.deliver(reply: reply) }
     }
 
@@ -258,12 +266,16 @@ public final class DictationModel {
         state = .failed(message)
     }
     private func cancelRecording(resetGesture: Bool) {
-        guard case .recording = state else { return }
-        _ = try? capture.stop()
+        guard recording != nil else { return }
+        let samples = try? capture.stop()
         levelTimer?.invalidate(); levelTimer = nil; inputLevel = 0
         recording?.cancel(); recording = nil
+        targeting?.cancel(); targeting = nil
         if resetGesture { monitor.reset() }
-        state = .idle
+        if (samples?.count ?? 0) >= AudioSegmenter.sampleRate {
+            Self.captureLog.notice("Recording canceled")
+            state = .notice("Recording canceled")
+        } else { state = .idle }
     }
     public func copyLast() {
         if let lastResult { copyResult(lastResult.text, message: nil) }
@@ -609,6 +621,8 @@ public final class DictationModel {
         case .latch:
             if case .recording = state { state = .recording(handsFree: true) }
         case .finish: finishRecording()
+        case .recover: finishRecording(localOnly: true)
+        case .interruptedShortcut: finishRecording(localOnly: true, shortcut: true)
         case .cancel: cancelRecording(resetGesture: false)
         }
     }
@@ -620,7 +634,10 @@ public final class DictationModel {
         }
         do {
             saveThisRecording = settings.saveHistory
+            // Starting the microphone can itself be delayed under load.
+            progress = CaptureProgress(at: monitor.holdStartedAt ?? ProcessInfo.processInfo.systemUptime)
             try capture.start()
+            microphoneWarning = nil
             Task { await pipeline.transcriber.refreshAfterIdle() }
             let target = DictationTarget.currentApp()
             // Read per dictation, like the dictionary, so external edits to styles.json apply too.
@@ -645,7 +662,13 @@ public final class DictationModel {
                     guard let self else { return }
                     self.inputLevel = self.capture.inputLevel
                     if let recording = self.recording {
-                        recording.append(self.capture.samples(since: recording.sampleCount))
+                        let samples = self.capture.samples(since: recording.sampleCount)
+                        let warning = self.progress.warning(newSamples: samples, at: ProcessInfo.processInfo.systemUptime)
+                        if warning != self.microphoneWarning {
+                            if warning != nil { Self.captureLog.notice("Microphone input warning, samples \(recording.sampleCount)") }
+                            self.microphoneWarning = warning
+                        }
+                        recording.append(samples)
                     }
                 }
             }
@@ -653,20 +676,82 @@ public final class DictationModel {
             RunLoop.main.add(timer, forMode: .common)
         } catch { monitor.reset(); state = .failed(error.localizedDescription) }
     }
-    private func finishRecording() {
-        guard case .recording = state, let pipeline else { return }
+    /// A failed segment must not cost the entire dictation. Retry the original
+    /// buffer once on device, without repeating a cleanup or saving microphone data.
+    static func recognize(finish: () async throws -> SegmentedTranscript,
+                          retry: () async throws -> (text: String, milliseconds: Double)) async throws -> SegmentedTranscript {
+        let start = ContinuousClock.now
+        do {
+            let transcript = try await finish()
+            try Task.checkCancellation()
+            if !transcript.text.isEmpty { return transcript }
+            captureLog.notice("Empty recognition, retrying original audio")
+        } catch is CancellationError { throw CancellationError() }
+        catch {
+            try Task.checkCancellation()
+            captureLog.notice("Segment recognition failed, retrying original audio")
+        }
+        let result = try await retry()
+        try Task.checkCancellation()
+        guard !result.text.isEmpty else {
+            captureLog.notice("No recognized speech after retry")
+            throw DictateError.message("No speech recognized. Check your microphone.")
+        }
+        return SegmentedTranscript(text: result.text, milliseconds: elapsedMs(since: start), segments: [])
+    }
+
+    private func finishRecording(localOnly: Bool = false, shortcut: Bool = false) {
+        guard let recording, let pipeline else { return }
         let releasedAt = ContinuousClock.now
+        let releasedUptime = ProcessInfo.processInfo.systemUptime
+        self.recording = nil
         levelTimer?.invalidate(); levelTimer = nil; inputLevel = 0
+        let targeting = self.targeting
+        self.targeting = nil
         do {
             let samples = try capture.stop()
-            guard let recording else { state = .idle; return }
-            self.recording = nil
-            guard AudioCapture.hasAudio(samples) else { recording.cancel(); state = .idle; return }
+            let gap = progress.missingFrames(sampleCount: samples.count, at: releasedUptime)
+            if shortcut && samples.count < AudioSegmenter.sampleRate && !gap {
+                recording.cancel(); targeting?.cancel()
+                state = .notice("Recording canceled by shortcut")
+                return
+            }
+            guard AudioCapture.hasAudio(samples) else {
+                recording.cancel(); targeting?.cancel()
+                Self.captureLog.notice("No usable audio on release, samples \(samples.count)")
+                if samples.isEmpty { state = .failed("Microphone delivered no audio. Try again.") }
+                else if samples.count < 4_800 { state = .failed("Too little audio. Hold Fn while speaking.") }
+                else { state = .failed("No sound detected. Check your microphone.") }
+                return
+            }
+            Self.captureLog.notice("Recording finished, samples \(samples.count), gap \(gap), local recovery \(localOnly), shortcut \(shortcut)")
             recording.append(Array(samples.dropFirst(recording.sampleCount)))
             recording.flushTail()
             state = .transcribing
-            let settings = settings, app = activeApp, pid = activePID, isEdit = activeEdit, targeting = targeting
-            self.targeting = nil
+            let settings = settings, app = activeApp, pid = activePID, isEdit = activeEdit
+            let seconds = Double(samples.count) / Double(AudioSegmenter.sampleRate)
+            func recognize() async throws -> SegmentedTranscript {
+                try await Self.recognize(finish: { try await recording.finish() },
+                                         retry: { try await pipeline.transcriber.transcribe(samples) })
+            }
+            if localOnly || gap {
+                targeting?.cancel()
+                let style = activeStyle
+                processing = Task {
+                    defer { recording.cancel(); processing = nil }
+                    do {
+                        let transcript = try await recognize()
+                        try Task.checkCancellation()
+                        var result = DictationResult(audioSeconds: seconds, raw: transcript.text, text: transcript.text,
+                            asrMs: transcript.milliseconds, cleanupMs: 0, fallback: false, skipped: true, app: app, style: style)
+                        result.captureRecovery = gap ? .audioGap : .missedRelease
+                        state = .notice(gap ? "Audio gap. Check Copy Last Dictation." : "Fn interrupted. Use Copy Last Dictation.")
+                        // Edits and possible shortcuts never belong in History.
+                        if isEdit || shortcut { lastResult = result } else { remember(result) }
+                    } catch { state = .failed(error.localizedDescription) }
+                }
+                return
+            }
             if isEdit {
                 processing = Task {
                     defer { recording.cancel(); processing = nil }
@@ -675,9 +760,8 @@ public final class DictationModel {
                         guard let selection = await pasteboard.copySelection(pid: pid, userInputCount: { self.monitor.userInputCount }) else {
                             recording.cancel(); state = .failed("Select some text to edit first."); return
                         }
-                        let instruction = try await recording.finish().text
+                        let instruction = try await recognize().text
                         try Task.checkCancellation()
-                        guard !instruction.isEmpty else { state = .idle; return }
                         let target = await targeting?.value
                         try Task.checkCancellation()
                         await edit(selection: selection, instruction: instruction, style: target.map(styles.style(for:)) ?? activeStyle)
@@ -693,9 +777,11 @@ public final class DictationModel {
                     let target = await targeting?.value
                     let style = target.map(styles.style(for:)) ?? activeStyle
                     try Task.checkCancellation()
-                    guard var result = try await pipeline.process(recording, audioSeconds: Double(samples.count) / 16_000,
+                    let raw = try await recognize()
+                    try Task.checkCancellation()
+                    guard var result = await pipeline.process(raw, audioSeconds: seconds,
                         settings: settings, style: style, app: app, context: context, onCleaning: { self.state = .cleaning }) else {
-                        state = .idle; return
+                        state = .failed("No speech recognized. Check your microphone."); return
                     }
                     try Task.checkCancellation()
                     defer { remember(result) }
@@ -730,7 +816,8 @@ public final class DictationModel {
                 } catch { state = .failed(error.localizedDescription) }
             }
         } catch {
-            recording?.cancel(); recording = nil
+            recording.cancel(); targeting?.cancel()
+            Self.captureLog.notice("Microphone stop failed")
             state = .failed(error.localizedDescription)
         }
     }

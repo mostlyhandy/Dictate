@@ -1,6 +1,34 @@
 @preconcurrency import AVFoundation
 import Foundation
 
+/// Monitor frame delivery separately from volume. A delayed main-loop tick can
+/// still deliver every sample, so only the final frame count establishes a gap.
+struct CaptureProgress {
+    private let started: TimeInterval
+    private var lastFrame: TimeInterval
+    private var heardAudio = false
+    private static let tolerance: TimeInterval = 3
+
+    init(at time: TimeInterval) {
+        started = time
+        lastFrame = time
+    }
+
+    mutating func warning(newSamples: [Float], at time: TimeInterval) -> String? {
+        if !newSamples.isEmpty {
+            lastFrame = time
+            if !heardAudio { heardAudio = AudioLevel.rms(newSamples) >= 0.000_5 }
+        }
+        if time - lastFrame >= Self.tolerance { return "Microphone stopped sending audio" }
+        if time - started >= Self.tolerance && !heardAudio { return "No sound detected" }
+        return nil
+    }
+
+    func missingFrames(sampleCount: Int, at time: TimeInterval) -> Bool {
+        time - started - Double(sampleCount) / Double(AudioSegmenter.sampleRate) >= Self.tolerance
+    }
+}
+
 /// The tap owns conversion; the lock protects its buffer from stop and level reads.
 final class CaptureBuffer: @unchecked Sendable {
     private let lock = NSLock()
