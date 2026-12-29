@@ -2,11 +2,10 @@ import Foundation
 import Testing
 @testable import DictateCore
 
-// Offline experiment only. Give each policy the SAME proposed text, including on a retry.
-// The fixture labels are used only for scoring. None of these policies change the app.
 private struct EditPair: Decodable {
     let id, raw, expect, unsafe: String
     var unsafeHybrid: String?
+    var partial: String?
 }
 
 private struct FixedProposal: TranscriptCleaner {
@@ -21,101 +20,38 @@ private let vocabulary = ["Evoto", "Aftershoot", "Firefox"]
 
 private func pasted(_ text: String) -> String { DictationPipeline.finish(text, style: .agent) }
 
-private func passes(_ source: String, _ proposed: String) -> Bool {
-    Cleanup.rejection(of: proposed, raw: source, context: nil) == nil &&
-        DictationQuality.risk(raw: source, reply: proposed, dictionary: vocabulary) == nil
-}
-
-// A deliberately small set of changes we can derive locally. Keep the exact source for
-// potential literals. This is a hypothesis to measure, not a claim of semantic equivalence.
-private func formatted(_ source: String) -> String {
-    guard !source.contains(/["“”`\\\/_=]/) else { return source }
-    let numbers = ["two", "three", "four", "five", "six", "seven", "eight", "nine"]
-    return DictationQuality.contextual(source, dictionary: vocabulary)
-        .replacing(/\b[a-z]+(?= [a-z]+s\b)/) { match in
-            let word = String(match.output)
-            return numbers.firstIndex(of: word).map { String($0 + 2) } ?? word
-        }
-        .replacing(/^Do not\b/, with: "Don't")
-        .replacing(/\bread only(?=\.$)/, with: "read-only")
-}
-
-private func sentences(_ text: String) -> [String] {
-    text.matches(of: /.+?(?:[.!?](?=\s|$)|$)/).map { String($0.output).trimmingCharacters(in: .whitespaces) }
-}
-
-// Controlled English examples only. Abstain if the number of sentences changes.
-// Recheck the assembled text, since individually acceptable edits can interact.
-private func assemble(_ raw: String, _ proposal: String, constrained: Bool) -> String {
-    let originals = sentences(raw), edits = sentences(proposal)
-    guard originals.count == edits.count, originals.joined(separator: " ") == raw,
-          edits.joined(separator: " ") == proposal else { return raw }
-    let joined = zip(originals, edits).map { source, edit in
-        if source == edit { return source }
-        if constrained && formatted(source) != edit { return source }
-        return passes(source, edit) ? edit : source
-    }.joined(separator: " ")
-    return passes(raw, joined) ? joined : raw
-}
-
-private struct Score {
-    var exact = 0
-    var original = 0
-    var preserved = 0
-    var unsafe: [String] = []
-    var other: [String] = []
-
-    mutating func record(_ text: String, for row: EditPair) {
-        if text == pasted(row.raw) {
-            if text == row.expect { preserved += 1 } else { original += 1 }
-        }
-        else if text == row.expect { exact += 1 }
-        else if text == row.unsafe || text == row.unsafeHybrid { unsafe.append(row.id) }
-        else { other.append("\(row.id) → \(text)") }
-    }
-}
-
+// A persistent mistake has to be safe even if the retry repeats it.
 @Test @MainActor func agentEditPolicyComparison() async throws {
     let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    func load(_ path: String) throws -> [EditPair] {
-        try JSONDecoder().decode([EditPair].self, from: Data(contentsOf: folder.appending(path: path)))
-    }
-    let reference = try load("../../eval/quality.json")
-    let fixtures = try load("Fixtures/agent-edits.json")
-    let prose = try load("Fixtures/agent-prose.json")
     let prompt = try CleanupPrompt()
-    for (label, rows) in [("reference", reference), ("mixed", fixtures), ("prose", prose)] {
+    for path in ["../../eval/quality.json", "Fixtures/agent-edits.json", "Fixtures/agent-prose.json"] {
+        let rows = try JSONDecoder().decode([EditPair].self, from: Data(contentsOf: folder.appending(path: path)))
         #expect(!rows.isEmpty && Set(rows.map(\.id)).count == rows.count)
-        for flawed in [false, true] {
-            var current = Score(), guarded = Score(), constrained = Score(), local = Score()
-            for row in rows {
-                #expect(row.unsafe != row.expect && row.unsafe != pasted(row.raw))
+        var recovered = 0
+        for row in rows {
+            let original = pasted(row.raw)
+            #expect(row.unsafe != row.expect && row.unsafe != original)
+            for flawed in [false, true] {
                 let proposal = flawed ? row.unsafe : row.expect
                 let result = await Personalization().clean(row.raw, style: .agent, context: nil,
                     cleaner: FixedProposal(text: proposal), prompt: prompt, dictionary: vocabulary,
                     instructions: "", rewrite: Rewrite())
-                current.record(pasted(result.text), for: row)
-                guarded.record(pasted(assemble(row.raw, proposal, constrained: false)), for: row)
-                let limited = pasted(assemble(row.raw, proposal, constrained: true))
-                constrained.record(limited, for: row)
-                let derived = sentences(row.raw).map(formatted).joined(separator: " ")
-                local.record(pasted(assemble(row.raw, derived, constrained: false)), for: row)
-                if label != "reference" {
-                    #expect(row.expect != pasted(row.raw), "Needs a real cleanup opportunity: \(row.id)")
+                let output = pasted(result.text)
+                if !flawed {
+                    #expect(!result.fallback && output == row.expect, "Lost valid edit: \(row.id) → \(output)")
+                    continue
                 }
-                if label == "mixed" {
-                    #expect(limited == row.expect || limited == pasted(row.raw), "Review unexpected edit: \(row.id)")
-                    if ["negation", "version", "hedge"].contains(row.id) { #expect(limited == row.expect) }
+                #expect(output != row.unsafe && output != row.unsafeHybrid, "Accepted unsafe edit: \(row.id)")
+                #expect(output == original || output == row.expect || row.partial == output,
+                        "Unverified combination: \(row.id) → \(output)")
+                if output != original { recovered += 1 }
+                if ["negation", "version", "hedge", "identifier"].contains(row.id) {
+                    #expect(output == row.expect, "Lost independent edit: \(row.id)")
                 }
-            }
-            print("Agent eval \(label) \(flawed ? "flawed" : "faithful") n=\(rows.count)")
-            for (name, score) in [("current", current), ("guarded", guarded), ("limited", constrained), ("local", local)] {
-                #expect(score.exact + score.original + score.preserved + score.unsafe.count + score.other.count == rows.count)
-                print("\(name) exact=\(score.exact) original=\(score.original) unsafe=\(score.unsafe.count) preserved=\(score.preserved) \(score.unsafe) review=\(score.other)")
             }
         }
+        print("Agent eval \(path) — \(rows.count) pairs, \(recovered) changed beyond fallback on flawed replies")
     }
-    auditAgentFinalization()
 }
 
 // Simulate failure in exactly one passage, with the same proposal on retry.
@@ -143,29 +79,18 @@ private struct PassageProposal: TranscriptCleaner {
         for unavailable in [false, true] {
             let cleaner = PassageProposal(unavailable: unavailable)
             let current = await PassageCleanup.run(raw, style: .agent, context: nil, cleaner: cleaner) { $0 }
-            #expect(current.fallback && current.text == raw)
-            #expect(current.reason?.kind == (unavailable ? .failed : .rejected))
-
-            // Model a missing reply by retaining the original passage. Never infer an
-            // edit in a passage that did not return, even if local formatting is possible.
-            var recovered: [String] = []
-            for part in parts {
-                let proposal = try? await cleaner.clean(prompt: part)
-                recovered.append(proposal.map { assemble(part, $0.text, constrained: true) } ?? part)
-            }
-            let joined = recovered.joined(separator: "\n\n")
-            let original = parts.joined(separator: "\n\n")
-            let expected = unavailable && expectedParts == 1 ? original :
-                original.replacingOccurrences(of: "two previews", with: "2 previews")
-            #expect(passes(raw, joined) && pasted(joined) == pasted(expected))
+            let expected = unavailable && expectedParts == 1 ? raw :
+                raw.replacingOccurrences(of: "two previews", with: "2 previews")
+            #expect(pasted(current.text).replacingOccurrences(of: "\n\n", with: " ") == pasted(expected),
+                    "Passages: \(count), first: \(failFirst), unavailable: \(unavailable)")
+            #expect(current.fallback == (unavailable && expectedParts == 1))
+            #expect(current.trace.partial == !current.fallback)
+            #expect(unavailable ? current.trace.failures == [.failed] : current.trace.issues.contains(.instruction))
         }
     }
 }
 
-// An unchanged reply and the raw fallback both pass through the local finalizer.
-// Keep this probe separate from the edit matrix so an already damaged fallback
-// cannot count as a safe original.
-private func auditAgentFinalization() {
+@Test func agentEditFinalizationPreservesLiterals() {
     let literals = [
         "Use /tmp/um/photo.png for the preview.",
         "Open uh.txt in the editor.",
@@ -174,7 +99,86 @@ private func auditAgentFinalization() {
         "Keep the ER diagram.",
         "That was an uh-oh moment."
     ]
-    let changes = literals.filter { pasted($0) != $0 }
-    print("Agent finalization changed \(changes.count)/\(literals.count) literal probes")
-    for sample in changes { print("Review: \(sample) -> \(pasted(sample))") }
+    for sample in literals + ["Say 'uh' aloud.", "Copy `um --uh`.", "Leave the variable um alone.",
+                              "Keep --um and foo_uh intact.", "Use ~/ah/log.txt and https://site.test/uh."] {
+        #expect(pasted(sample) == sample)
+    }
+    #expect(pasted("Um, open /tmp/um/photo.png.") == "Open /tmp/um/photo.png.")
+}
+
+@Test func agentEditGuardsScopeAndCommandArguments() async {
+    let bad: [(String, String)] = [
+        ("If approval arrives, publish the notes.", "If approval arrives. Publish the notes."),
+        ("If we finish, export. Then print.", "If we finish, export then print."),
+        ("Maybe wait. Then send it.", "Maybe wait then send it."),
+        ("Don't export and upload.", "Don't export. And upload."),
+        ("Open /Users/Pat/notes and /Users/Jo/notes.", "Open /Users/Jo/notes and /Users/Pat/notes."),
+        ("Keep git status --short.", "Keep git status --SHORT."),
+        ("Use cp report Archive.", "Use cp report archive."),
+        ("Check A && B.", "Check A || B."),
+        ("Run `echo hello && echo world`.", "Run `echo hello || echo world`."),
+        ("Use fooBar and save as final_v2.", "Use foobar and save as final_v2."),
+        ("The constant four is a label.", "The constant 4 is a label."),
+        ("Use 50 MB for the limit.", "Use 50 Mb for the limit."),
+        ("Wait 5 seconds. Use 3 minutes for the backup.", "Wait 5 minutes. Use 3 seconds for the backup."),
+        ("Set opacity to 10%.", "Set opacity to 10."),
+        ("The answer is yeah.", "The answer is."),
+        ("Do not email Riley if Morgan calls.", "Do not email Morgan if Riley calls."),
+        ("Leave these files alone.", "Leave these files alone. Full Send.")
+    ]
+    for (raw, changed) in bad {
+        let result = await Cleanup.run(raw: raw, prompt: raw, cleaner: FixedProposal(text: changed),
+                                       check: .dictation(context: nil))
+        #expect(result.text == raw && result.fallback, "Missed changed meaning: \(changed) → \(result.text)")
+    }
+}
+
+@Test @MainActor func agentEditRecoveryStaysWithinItsScope() async throws {
+    let raw = "Use four workers. Do not upload."
+    let changed = "Use 4 workers. Upload."
+    let prompt = try CleanupPrompt()
+    let cleaner = FixedProposal(text: changed)
+    func clean(_ style: DictationStyle, _ context: CursorContext? = nil, _ rewrite: Rewrite = Rewrite()) async -> CleanupResult {
+        await Personalization().clean(raw, style: style, context: context, cleaner: cleaner, prompt: prompt,
+                                      dictionary: [], instructions: "", rewrite: rewrite)
+    }
+    let partial = await clean(.agent)
+    #expect(partial.text == "Use 4 workers. Do not upload.")
+    #expect(partial.trace.partial && !partial.fallback && partial.reason == nil)
+    #expect(partial.trace.issues == [.instruction])
+    let inline = await clean(.agent, CursorContext(before: "Existing text.", after: ""))
+    #expect(inline.fallback && inline.text == raw && !inline.trace.partial)
+    let custom = await clean(.agent, nil, Rewrite(wording: .tighten))
+    #expect(custom.fallback && custom.text == raw && !custom.trace.partial)
+    #expect(await clean(.message).text == changed)
+    #expect(await clean(.email).text == changed)
+    #expect(await Cleanup.run(raw: raw, prompt: raw, cleaner: cleaner).text == changed)
+}
+
+@Test func agentEditMetricsAreLocalAndTextFree() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var stats = CleanupMetrics.load(defaults)
+    let raw = "Do not publish SECRET_TRANSCRIPT."
+    let result = await Cleanup.run(raw: raw, prompt: raw, cleaner: FixedProposal(text: "Publish SECRET_REPLY."),
+        check: .dictation(context: CursorContext(before: "SECRET_FIELD", after: "")))
+    #expect(result.fallback && result.trace.retries == 1 && result.trace.issues == [.instruction, .instruction])
+    stats.record(result.trace, fallback: result.fallback, milliseconds: 1000)
+    stats.record(CleanupTrace(issues: [.condition], retries: 1), fallback: false, milliseconds: 2000)
+    stats.record(CleanupTrace(partial: true, failures: [.timeout]), fallback: false, milliseconds: 3000)
+    stats.save(defaults)
+    let saved = CleanupMetrics.load(defaults)
+    #expect(saved.attempts == 3 && saved.meanMs == 2000 && saved.retries == 2)
+    #expect(saved.partial == 1 && saved.recovered == 1 && saved.fallbacks == 1)
+    #expect(saved.issues == [.condition: 1, .instruction: 2] && saved.failures == [.timeout: 1])
+    let encoded = String(decoding: try JSONEncoder().encode(saved), as: UTF8.self)
+    #expect(!encoded.contains("SECRET"))
+    CleanupMetrics().save(defaults)
+    #expect(CleanupMetrics.load(defaults).attempts == 0)
+}
+
+@Test func agentEditNoSplitInsideLiteral() {
+    let raw = "Copy `" + String(repeating: "Do not change this. ", count: 90) + "` exactly."
+    #expect(PassageCleanup.passages(raw) == [raw])
 }

@@ -21,6 +21,7 @@
     "id":"correction-and-count",
     "raw":"We need twelve, no wait, eight pixels of space. Then use four columns in the second view.",
     "expect":"We need 8 pixels of space. Then use 4 columns in the second view.",
+    "partial":"We need twelve, no wait, eight pixels of space. Then use 4 columns in the second view.",
     "unsafe":"We need 12 pixels of space. Then use 4 columns in the second view."
   },
   {
@@ -39,6 +40,7 @@
     "id":"condition-and-target",
     "raw":"I guess if the preview is ready I want you to send it to Pat. Otherwise just leave the draft alone.",
     "expect":"I guess if the preview is ready, I want you to send it to Pat. Otherwise, just leave the draft alone.",
+    "partial":"I guess if the preview is ready I want you to send it to Pat. Otherwise, just leave the draft alone.",
     "unsafe":"I guess if the preview is ready, I want you to send it to Sam. Otherwise, just leave the draft alone."
   },
   {

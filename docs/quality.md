@@ -4,7 +4,7 @@
 
 - **A name keeps coming out wrong.** Add the spelling you want in **Settings → Dictionary** and press Return. This gives ChatGPT a hint during cleanup. It doesn’t retrain the speech model. New installs start with a neutral dictionary. Upgrades keep your entries.
 - **Cleanup changed what you meant.** Finish dictating, open **Settings → History**, and expand the entry to compare the original transcript with the result. In 0.0.1, hover over the row and use **Copy Raw Transcript**. In 0.0.2 and later, choose **Copy Original**.
-- **You want to try cleanup again.** With ChatGPT signed in, **Clean Again and Copy** sends the original words to OpenAI without the old cursor context. On success it replaces the revised text in History and copies it. The original transcript stays available.
+- **You want to try cleanup again.** With ChatGPT signed in, **Clean Again and Copy** sends the original words to OpenAI without the old cursor context. A full cleanup replaces the revised text in History and copies it. A partial cleanup is copied and leaves the previous entry unchanged. The original transcript stays available.
 
 See [privacy and local data](privacy.md) for what each request includes.
 
@@ -16,7 +16,9 @@ In **Settings → Styles**, choose the wording, tone, and instructions for each 
 
 Dictate uses nearby words to recognize app names, including photo editors and browsers. It treats explicit “Full Send” and “Full Stop” as instructions. If you see a wording notice, check whether the recognizer heard something ambiguous such as “we’ll send”. Dictate never presses Return for you.
 
-Agent cleanup checks for changed instructions, conditions, qualifications, known targets and quantities after removing cursor echoes. If a reply fails one of these checks in the first half of the time available, Dictate can ask ChatGPT once more for a minimal edit of the same passage. The extra request counts toward your plan usage. The retry shares the original deadline and must pass the same checks. Ambiguous approval language skips the retry.
+Agent cleanup checks instructions in context after removing cursor echoes. It looks for changes to paths, flags, commands, identifiers, quoted text, units, quantities and approvals. Clean, As Said compares the order of words while allowing formatting, contractions, spelling hints and common restarts. A condition moved to another action or a question turned into a command can cause a rejection. Other Agent styles allow more rewording but still check protected details and instructions.
+
+For standalone Agent dictations in Clean, As Said, an independently checked edit can survive even when a different sentence fails. Dictate keeps the original wording where the check failed, checks the combined result and marks partial cleanups in History. When it cannot safely match the parts it keeps the whole original or, if time permits, asks ChatGPT once for a minimal revision. A retry uses the original deadline, can use more plan capacity and must pass the same checks. Ambiguous approval language skips the retry.
 
 If cleanup still fails, Dictate keeps the original transcript with its usual filler removal. History shows the reason. These checks are heuristics. They cannot detect every change in meaning or recover a phrase the recognizer never heard. Review consequential requests before sending.
 
@@ -44,11 +46,13 @@ A simple, punctuated Agent sentence of up to ten words can skip the network requ
 
 The first launch needs a model download. In 0.0.3 and later, Dictate can start with the same local speech model on the CPU while it prepares to use the Neural Engine after an update. If you finish speaking before the model is ready, the recording indicator shows that speech recognition is still starting. Your words are processed when it’s ready.
 
-After a long idle period, waking the Mac or starting dictation queues a local silent prediction to warm the recognizer. During recording, recognition continues at pauses. Only after release, standalone Agent requests of at least 300 words can run in two parallel passages, or three from 650 words. Splits require sentence boundaries. Each passage and the joined result must pass validation. A single failure preserves the complete raw input. Existing field text, custom rewrites, selected-text edits, messages and email retain a single cleanup. Parallel requests can consume more plan usage.
+After a long idle period, waking the Mac or starting dictation queues a local silent prediction to warm the recognizer. During recording, recognition continues at pauses. Only after release, standalone Agent requests of at least 300 words can run in two parallel passages, or three from 650 words. Splits require sentence boundaries outside protected text. A missing passage uses the original words. The combined text must pass validation before any edits are used. Existing field text, custom rewrites, selected-text edits, messages and email retain a single cleanup. Parallel requests can consume more plan usage.
+
+In source builds, **Settings → Cleanup → Agent cleanup statistics** shows the average time spent on Agent cleanup, the number of extra passes after rejection, full recoveries after retry, partial cleanups and uses of the original. It counts automatic requests and Clean Again attempts. Skips, disabled cleanup and signed-out dictations are excluded. Expand the reasons to see individual rejected replies and request errors. One dictation can have several. Reset Statistics clears the totals without changing History.
 
 ## Repeatable checks
 
-- Run `swift test --no-parallel` for deterministic guard, timing, ordering and recovery cases. Each row in [the quality set](../eval/quality.json) pairs a permitted revision with a deliberately unsafe revision. Include a new pair when fixing a regression.
+- Run `swift test --no-parallel` for deterministic guard, timing, ordering and recovery cases. See [Agent cleanup regression checks](agent-cleanup-evaluation.md) for the paired revisions and passage failures. Include a new pair when fixing a regression.
 - Run `scripts/build-app.sh --stage` for a signed candidate without installing it.
 - Run `bun run eval/quality.ts build/Dictate.app/Contents/MacOS/Dictate --live` to exercise the signed-in cleaner. It sends synthetic prompts with the active dictionary and style. Compare missing instructions, wording differences, fallbacks and latency across builds. This forces cleanup even for short phrases. The [long case](../eval/long-quality.txt) checks the last instruction after a split.
 - To measure recognition separately, install Bun and FFmpeg. Set `MIC` to the name of the input device and use `bun run eval/record.ts Q01 Q02` with the desired case IDs and microphone, then `bun run eval/quality.ts build/Dictate.app/Contents/MacOS/Dictate --recordings`. Supply `--recordings=/absolute/path` to use a separate folder of Q-series WAV files. This mode uses local recognition only. Review the actual spoken references before interpreting script edit distance as word error rate. Unpaced inference time excludes loading and differs from release-to-paste time.

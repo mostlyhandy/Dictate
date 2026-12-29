@@ -12,7 +12,8 @@ public struct DictationResult: Codable, Identifiable, Sendable {
     public internal(set) var pasteMs: Double?
     public internal(set) var cleanupMs: Double
     public internal(set) var fallback: Bool
-    public let skipped: Bool
+    public internal(set) var skipped: Bool
+    public internal(set) var cleanupTrace: CleanupTrace?
     public internal(set) var firstTokenMs: Double?
     public let app: String?
     public let style: DictationStyle?
@@ -31,7 +32,7 @@ public struct DictationResult: Codable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, date, audioSeconds, raw, text, asrMs, pasteMs, cleanupMs, fallback, skipped, firstTokenMs, app, style,
-             fallbackReason, removedEcho
+             fallbackReason, removedEcho, cleanupTrace
     }
 
     public init(from decoder: any Decoder) throws {
@@ -51,6 +52,7 @@ public struct DictationResult: Codable, Identifiable, Sendable {
         style = try? values.decodeIfPresent(DictationStyle.self, forKey: .style)
         // A reason this build doesn't know must not hide the whole history.
         fallbackReason = try? values.decodeIfPresent(CleanupFallback.self, forKey: .fallbackReason)
+        cleanupTrace = try? values.decodeIfPresent(CleanupTrace.self, forKey: .cleanupTrace)
         // Never surface an older rejected response or cursor fragment in the UI or a rewrite.
         if let reason = fallbackReason, reason.kind == .rejected {
             let detail = reason.detail.components(separatedBy: "; reply: ").first ?? ""

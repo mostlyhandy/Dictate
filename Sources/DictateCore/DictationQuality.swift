@@ -77,9 +77,9 @@ public enum DictationQuality {
     }
 
     /// Called after echo trimming. On a mismatch retain the original, including its qualifications.
-    static func risk(raw: String, reply: String, dictionary: [String] = []) -> String? {
+    static func risk(raw: String, reply: String, dictionary: [String] = []) -> AgentIssue? {
         let source = contextual(raw, dictionary: dictionary)
-        if ambiguous(source), !ambiguous(reply) { return "rewrote ambiguous approval language" }
+        if ambiguous(source), !ambiguous(reply) { return .ambiguous }
         // "Yeah, no" can be a refusal. Only overlook it inside a hesitant
         // first-person aside, with no action or approval elsewhere in the text.
         let after = markers(reply)
@@ -100,10 +100,10 @@ public enum DictationQuality {
             }
             return result
         }
-        if operational(before) != operational(after) { return "changed an instruction or approval" }
+        if operational(before) != operational(after) { return .instruction }
         if !Set(before).intersection(conversational).isSubset(of: after) ||
             (source.localizedCaseInsensitiveContains("definitely maybe") && !reply.localizedCaseInsensitiveContains("definitely maybe")) {
-            return "removed a condition or qualification"
+            return .condition
         }
         let original = tokens(source), revised = tokens(reply)
         let configured = dictionary.filter { !$0.contains(" ") && $0.contains(where: \.isUppercase) }.map { $0.lowercased() }
@@ -113,11 +113,11 @@ public enum DictationQuality {
                 if result.last != name { result.append(name) }
             }
         }
-        if targets(original) != targets(revised) { return "changed a named target" }
+        if targets(original) != targets(revised) { return .target }
         let phrases = dictionary.filter { $0.contains(" ") && $0.contains(where: \.isUppercase) }
         for name in ["mac mini", "macbook air", "visual studio", "agent context"] + phrases {
             if source.localizedCaseInsensitiveContains(name), !reply.localizedCaseInsensitiveContains(name) {
-                return "removed a named target"
+                return .target
             }
         }
         if quantities(source) != quantities(reply) {
@@ -130,7 +130,7 @@ public enum DictationQuality {
                 return "\($0.1) twenty " + teens[index]
             }
             if expanded == reply || !source.contains(/(?i)\btwenty (?:ten|eleven|twelve|\w+teen)\b/) ||
-                quantities(source) != quantities(expanded) { return "changed a number or version" }
+                quantities(source) != quantities(expanded) { return .quantity }
         }
         return nil
     }

@@ -93,6 +93,8 @@ struct HistoryPane: View {
                                     .foregroundStyle(.secondary)
                                 if entry.fallback {
                                     Label("Fallback", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+                                } else if entry.cleanupTrace?.partial == true {
+                                    Label("Partial cleanup", systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
                                 }
                             }.font(.callout)
                             Text(entry.text).lineLimit(open ? nil : 3)
@@ -118,7 +120,7 @@ struct HistoryPane: View {
                         Button("Copy Original") { model.copyRaw(entry) }
                         Button("Clean Again and Copy") { model.recleanHistoryEntry(entry) }
                     }
-                    Text("Clean Again sends the original to ChatGPT and replaces the result in history.")
+                    Text("Clean Again sends the original to ChatGPT. Only a full cleanup replaces the result in History.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 .padding(.leading, 18)
@@ -129,7 +131,12 @@ struct HistoryPane: View {
 
     private func details(_ entry: DictationResult) -> String {
         let seconds = String(format: "%.1f s", entry.audioSeconds)
-        let cleanup = entry.skipped ? "cleanup skipped" : "cleanup \(Int(entry.cleanupMs)) ms"
+        var cleanup = entry.skipped ? "cleanup skipped" : "cleanup \(Int(entry.cleanupMs)) ms"
+        if let trace = entry.cleanupTrace {
+            if trace.retries > 0 { cleanup += " · retries \(trace.retries)" }
+            if trace.partial { cleanup += " · kept some original wording" }
+            if !entry.fallback, let issue = trace.issues.first { cleanup += " · rejected reply \(issue.rawValue)" }
+        }
         let fallback = entry.fallback
             ? " · used original transcript" + (entry.fallbackReason.map { ": \($0.detail)" } ?? "") : ""
         let trimmed = entry.removedEcho ? " · removed repeated text" : ""

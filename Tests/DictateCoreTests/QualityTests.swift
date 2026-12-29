@@ -128,6 +128,7 @@ private actor RevisionCleaner: TranscriptCleaner {
         let cleaner = RevisionCleaner(rejected, then: safe)
         let result = await Cleanup.run(raw: raw, prompt: raw, cleaner: cleaner, check: .dictation(context: nil))
         #expect(!result.fallback && result.text == safe)
+        #expect(result.trace.retries == 1 && !result.trace.partial && result.trace.issues.count == 1)
         let requests = await cleaner.prompts
         #expect(requests.count == 2)
         #expect(requests.last?.contains(raw) == true && requests.last?.contains(rejected) == false)

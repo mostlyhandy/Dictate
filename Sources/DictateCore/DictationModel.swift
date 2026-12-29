@@ -32,6 +32,18 @@ public final class DictationModel {
     @ObservationIgnored private var switchingApps = false
     public private(set) var history: [DictationResult] = []
     public private(set) var historyError: String?
+    public private(set) var cleanupMetrics = CleanupMetrics.load()
+
+    public func resetCleanupMetrics() {
+        cleanupMetrics = CleanupMetrics()
+        cleanupMetrics.save()
+    }
+
+    private func recordCleanup(_ result: DictationResult) {
+        guard let trace = result.cleanupTrace else { return }
+        cleanupMetrics.record(trace, fallback: result.fallback, milliseconds: result.cleanupMs)
+        cleanupMetrics.save()
+    }
     public var editingConversation = false
     @ObservationIgnored private var historyTimer: Timer?
     @ObservationIgnored private var saveThisRecording = false
@@ -275,8 +287,13 @@ public final class DictationModel {
             state = .cleaning
             let result = await pipeline.reclean(entry)
             guard !Task.isCancelled else { return }
+            recordCleanup(result)
             if let reason = result.fallbackReason {
                 state = .failed("Couldn't clean again: \(reason.notice.components(separatedBy: ";")[0])"); return
+            }
+            if result.cleanupTrace?.partial == true {
+                copyResult(result.text, message: "Partial cleanup copied. History unchanged.")
+                return
             }
             do { try pipeline.storage.replace(result) } catch { state = .failed(error.localizedDescription); return }
             if let index = history.firstIndex(where: { $0.id == result.id }) { history[index] = result }
@@ -307,6 +324,7 @@ public final class DictationModel {
     }
 
     private func remember(_ result: DictationResult) {
+        recordCleanup(result)
         lastResult = result
         guard saveThisRecording, settings.saveHistory, let pipeline else { return }
         do {
@@ -706,7 +724,9 @@ public final class DictationModel {
                     }
                     let warning: DictationState? = style == .agent && DictationQuality.ambiguous(result.raw)
                         ? .notice("Check the last instruction before sending") : nil
-                    state = warning ?? result.fallbackReason.map { .notice($0.notice) } ?? .idle
+                    let partial: DictationState? = result.cleanupTrace?.partial == true
+                        ? .notice("Some passages kept your original words") : nil
+                    state = warning ?? result.fallbackReason.map { .notice($0.notice) } ?? partial ?? .idle
                 } catch { state = .failed(error.localizedDescription) }
             }
         } catch {

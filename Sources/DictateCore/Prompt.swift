@@ -46,7 +46,7 @@ public struct Rewrite: Equatable, Sendable {
     public init(wording: Wording = .clean, tone: Tone = .asSaid) { self.wording = wording; self.tone = tone }
 
     // Lines of eval/cleanup-prompt.md; a test fails if the template stops containing them.
-    static let tightenLine = "- Tighten rambling, but every point, detail, example, aside, and hedge must survive. Long dictation stays long. Do not summarize."
+    static let tightenLine = "- Make minimal edits. Keep the words and clauses in order, including each condition, negative and hedge with the action it applies to. Do not summarize."
     static let wordsLine = "- Where the wording is already clear, keep it. Preserve the speaker's words and spelling."
     static let voiceLine = "Keep the speaker's own voice, register, first person, contractions and slang. Profanity stays. Do not change the tone, shorten or summarize. A short command stays short."
 

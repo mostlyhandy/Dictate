@@ -191,7 +191,9 @@ public struct Personalization: Codable, Equatable, Sendable {
         }
         guard !matched.isEmpty else { return (raw, [:]) }
         result += raw[start...]
-        return DictationQuality.risk(raw: raw, reply: result) == nil ? (result, matched) : (raw, [:])
+        guard AgentEdits.literals(raw) == AgentEdits.literals(result),
+              DictationQuality.risk(raw: raw, reply: result) == nil else { return (raw, [:]) }
+        return (result, matched)
     }
 
     func finish(_ text: String, context: CursorContext? = nil) -> String {
@@ -207,7 +209,7 @@ public struct Personalization: Codable, Equatable, Sendable {
         }
         let standalone = context.map { $0.before.allSatisfy(\.isWhitespace) && $0.after.allSatisfy(\.isWhitespace) } ?? true
         if standalone, rules.contains(.writing(.noPeriod)), Self.simplePeriod(output) { output.removeLast() }
-        return output
+        return AgentEdits.literals(output) == AgentEdits.literals(text) ? output : text
     }
 
     static func simplePeriod(_ text: String) -> Bool {
@@ -241,14 +243,27 @@ public struct Personalization: Codable, Equatable, Sendable {
                 let token = " " + phrase + " "
                 if (" " + Self.normalized(raw) + " ").contains(token),
                    !(" " + Self.normalized(text) + " ").contains(token) {
+                    var trace = result.trace
+                    trace.partial = false
+                    trace.issues.append(.preference)
                     return CleanupResult(text: raw, milliseconds: result.milliseconds, fallback: true,
-                        firstTokenMs: result.firstTokenMs, reason: CleanupFallback(.rejected, "Removed a phrase you chose to keep"))
+                        firstTokenMs: result.firstTokenMs, reason: CleanupFallback(.rejected, AgentIssue.preference.rawValue),
+                        trace: trace)
                 }
             }
         }
-        return CleanupResult(text: applyWriting ? finish(text, context: context) : text, milliseconds: result.milliseconds,
+        let output = applyWriting ? finish(text, context: context) : text
+        if style == .agent, !result.fallback, let context,
+           let reason = Cleanup.rejection(of: AgentEdits.finish(output), raw: AgentEdits.finish(source.text), context: context) {
+            var trace = result.trace
+            trace.issues.append(.structure)
+            trace.partial = false
+            return CleanupResult(text: raw, milliseconds: result.milliseconds, fallback: true,
+                                 reason: CleanupFallback(.rejected, reason), trace: trace)
+        }
+        return CleanupResult(text: output, milliseconds: result.milliseconds,
                              fallback: result.fallback, firstTokenMs: result.firstTokenMs,
-                             reason: result.reason, trimmed: result.trimmed)
+                             reason: result.reason, trimmed: result.trimmed, trace: result.trace)
     }
 }
 

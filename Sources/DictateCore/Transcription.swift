@@ -224,11 +224,13 @@ public final class DictationPipeline {
             let text = skipped && settings.cleanupEnabled ? learned.finish(learned.corrected(raw.text), context: context) : raw.text
             cleanup = CleanupResult(text: text, milliseconds: 0, fallback: false)
         }
-        return DictationResult(audioSeconds: audioSeconds, raw: raw.text,
+        var result = DictationResult(audioSeconds: audioSeconds, raw: raw.text,
                                text: Self.finish(cleanup.text, style: style), asrMs: raw.milliseconds,
                                cleanupMs: cleanup.milliseconds, fallback: cleanup.fallback, skipped: skipped,
                                firstTokenMs: cleanup.firstTokenMs, app: app, style: style,
                                fallbackReason: cleanup.reason, removedEcho: cleanup.trimmed != nil)
+        if style == .agent && cleanup.milliseconds > 0 { result.cleanupTrace = cleanup.trace }
+        return result
     }
 
     private func clean(_ raw: String, style: DictationStyle, context: CursorContext?, learned: Personalization,
@@ -255,8 +257,8 @@ public final class DictationPipeline {
 
     /// Fillers go even when Luna didn't run; agent text gets straight quotes, since it's read as code.
     public nonisolated static func finish(_ text: String, style: DictationStyle) -> String {
-        let text = Cleanup.stripFillers(text)
-        return style == .agent ? Cleanup.straightenQuotes(text) : text
+        if style == .agent { return AgentEdits.finish(text) }
+        return Cleanup.stripFillers(text)
     }
 
     /// Cleans a history entry's raw words again, without the field it went into: that field is gone,
@@ -268,6 +270,8 @@ public final class DictationPipeline {
         result.text = Self.finish(cleanup.text, style: style)
         result.cleanupMs = cleanup.milliseconds; result.firstTokenMs = cleanup.firstTokenMs
         result.fallback = cleanup.fallback; result.fallbackReason = cleanup.reason; result.removedEcho = false
+        result.skipped = false
+        result.cleanupTrace = style == .agent && cleanup.milliseconds > 0 ? cleanup.trace : nil
         return result
     }
 
