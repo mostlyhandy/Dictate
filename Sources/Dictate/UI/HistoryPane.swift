@@ -91,6 +91,10 @@ struct HistoryPane: View {
                                 if let app = entry.app { Text(app).fontWeight(.medium).lineLimit(1) }
                                 Text(entry.date.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
                                     .foregroundStyle(.secondary)
+                                if let recovery = entry.captureRecovery {
+                                    Label(recovery == .audioGap ? "Audio gap" : "Fn interrupted",
+                                          systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+                                }
                                 if entry.fallback {
                                     Label("Fallback", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
                                 } else if entry.cleanupTrace?.partial == true {

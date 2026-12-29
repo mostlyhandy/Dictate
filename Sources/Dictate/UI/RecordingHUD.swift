@@ -147,7 +147,12 @@ private struct RecordingHUD: View {
                         .foregroundStyle(.white.opacity(0.7))
                         .transition(.scale.combined(with: .opacity))
                 }
-                Waveform(model: model)
+                if let warning = model.microphoneWarning {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                    Text(warning).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                } else {
+                    Waveform(model: model)
+                }
                 // Agent is the default; only a different style is worth a glance.
                 if model.activeEdit {
                     Text("Edit")

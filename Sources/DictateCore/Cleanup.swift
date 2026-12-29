@@ -65,7 +65,7 @@ public enum Cleanup {
         let pattern = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/
         let spoken = transcript.matches(of: pattern).map { String($0.output).replacingOccurrences(of: "’", with: "'") }
         let words = spoken.map { $0.lowercased() }
-        guard !words.isEmpty, words.count <= 10 else { return false }
+        guard !words.isEmpty, words.count <= 18 else { return false }
         if words.count > 6 {
             // Only expand the shortcut for already punctuated, single-sentence English.
             guard transcript.contains(/^[A-Z][A-Za-z '’]*[.?!]$/),
@@ -309,6 +309,12 @@ public enum Cleanup {
     /// text by now gets a twin, and whichever finishes first is used.
     public static let hedgeSeconds = 3.5
 
+    // A second full generation was costing several seconds on long dictations,
+    // often repeating the same rejection. Keep one quick retry for fast replies.
+    static func canRetry(elapsed: Duration, budget: Double) -> Bool {
+        elapsed < .seconds(min(1.5, budget / 2))
+    }
+
     public static func run(raw: String, prompt: String, cleaner: any TranscriptCleaner, timeout: Double? = nil,
                            hedgeAfter: Double? = hedgeSeconds, check: ReplyCheck = .unchecked) async -> CleanupResult {
         let start = ContinuousClock.now
@@ -353,7 +359,7 @@ public enum Cleanup {
                 catch let rejection as Rejection {
                     // Allow one conservative pass only if another request of the same duration
                     // would fit. Share the original deadline and never feed back rejected text.
-                    guard rejection.retryable, start.duration(to: .now) < .seconds(budget / 2) else { throw rejection }
+                    guard rejection.retryable, canRetry(elapsed: start.duration(to: .now), budget: budget) else { throw rejection }
                     try Task.checkCancellation()
                     let retry = prompt + """
 

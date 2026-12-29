@@ -4,13 +4,14 @@ import Foundation
 public enum PassageCleanup {
     static func passages(_ raw: String) -> [String] {
         let words = raw.split(whereSeparator: \.isWhitespace)
-        guard words.count >= 300 else { return [raw] }
+        guard words.count >= 120 else { return [raw] }
         let literals = AgentEdits.spans(raw)
         let count = words.count >= 650 ? 3 : 2
         var parts: [String] = [], start = raw.startIndex
         for i in 1..<count {
             let target = words.count * i / count
-            let candidates = (target - 60)...(target + 60)
+            let radius = min(60, target / 3)
+            let candidates = (target - radius)...(target + radius)
             guard let cut = candidates.filter({ n in
                 guard let last = words[n - 1].last, ".?!".contains(last), words[n].first?.isUppercase == true,
                       words[n - 1].count > 2,

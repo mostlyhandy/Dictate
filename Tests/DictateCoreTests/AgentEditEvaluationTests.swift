@@ -67,7 +67,8 @@ private struct PassageProposal: TranscriptCleaner {
 }
 
 @Test @MainActor func agentEditsAtPassageBoundaries() async {
-    for (count, expectedParts, failFirst) in [(299, 1, false), (300, 2, false), (649, 2, false),
+    for (count, expectedParts, failFirst) in [(119, 1, false), (120, 2, false), (120, 2, true),
+                                              (299, 2, false), (300, 2, false), (649, 2, false),
                                               (650, 3, false), (650, 3, true)] {
         let padding = count - 7
         let middle = String(repeating: "Keep the photo centered. ", count: padding / 4)
@@ -242,4 +243,39 @@ private struct PassageProposal: TranscriptCleaner {
     #expect(pasted("Check why Swift um fails.") == "Check why Swift fails.")
     #expect(pasted("Copy “Don’t” here.") == "Copy \"Don't\" here.")
     #expect(pasted("Run echo um.") == "Run echo um.")
+}
+
+@Test func fluentAgentSpeechKeepsInstructionsAndLiteralRepetitions() async {
+    let raw = "What is what is taking so long? I I need the the speech to text result. Don't send the draft."
+    let fluent = "What is taking so long? I need the speech-to-text result. Don't send the draft."
+    let accepted = await Cleanup.run(raw: raw, prompt: raw, cleaner: FixedProposal(text: fluent),
+                                     check: .dictation(context: nil))
+    #expect(AgentEdits.removingStutters(raw) == "What is taking so long? I need the speech to text result. Don't send the draft.")
+    #expect(!accepted.fallback && !accepted.trace.partial && accepted.text == fluent, "\(accepted)")
+    let unsafe = "What is taking so long? I need the speech-to-text result. Send the draft."
+    let recovered = await Cleanup.run(raw: raw, prompt: raw, cleaner: FixedProposal(text: unsafe),
+                                      check: .dictation(context: nil))
+    #expect(recovered.text == fluent && recovered.trace.partial && recovered.trace.retries == 0, "\(recovered)")
+    for text in ["Type \"the the name\" here.", "Keep /tmp/it it is important.",
+                 "We had had trouble. I know that that matters.", "It is very very cold.",
+                 "No no no changes. Keep 2 2 separate.", "The variable a a second time."] {
+        #expect(AgentEdits.removingStutters(text) == text)
+    }
+    #expect(AgentEdits.issue("Do not publish it.", "Don't publish it?", dictionary: [], strict: true) != nil)
+    #expect(AgentEdits.issue("Keep --speech-to-text.", "Keep --text-to-speech.", dictionary: [], strict: true) != nil)
+    #expect(AgentEdits.issue("I want to continue.", "I I want to continue.", dictionary: [], strict: true) != nil)
+    let repeated = "I I want to see the the new page. Wait 3 minutes."
+    let fallback = await Cleanup.run(raw: repeated, prompt: repeated, cleaner: FixedProposal(text: "Wait 3 seconds."),
+                                     check: .dictation(context: nil))
+    #expect(fallback.text == "I want to see the new page. Wait 3 minutes." && fallback.trace.partial)
+}
+
+@Test func liveCleanupDoesNotWaitForAnotherSlowGeneration() {
+    #expect(Cleanup.canRetry(elapsed: .milliseconds(1499), budget: 8))
+    #expect(!Cleanup.canRetry(elapsed: .milliseconds(1500), budget: 8))
+    #expect(!Cleanup.canRetry(elapsed: .seconds(1), budget: 2))
+    #expect(Cleanup.shouldSkip("Please show me the updated design on the left side of the page."))
+    #expect(!Cleanup.shouldSkip("Please show me the updated design before you publish the page."))
+    #expect(!Cleanup.shouldSkip("Please show me the updated design with two buttons on the page."))
+    #expect(!Cleanup.shouldSkip("Please show me the updated design on the left side of the page with a large red button underneath."))
 }

@@ -20,7 +20,7 @@ enum AgentEdits {
         | \|\||&&|!=|==|>=|<=|->|=>|[|&^~*]
         | (?:\b|(?<=\d))(?:[KMGT]i?[Bb]|[kMG]?Hz|[Mm]bps|[mµn]s|[mM]W|[mM]L)\b | (?<=\d)\s*us\b
         | \b[\p{L}\p{N}]+(?:[_.][\p{L}\p{N}]+)+\b
-        | \b(?=[\w-]*(?:\d|-\p{Lu}|-\w+-)|[\w-]+\s+(?:identifier|variable|key|flag|branch)\b)\w+(?:-\w+)+\b
+        | \b(?=[\w-]*(?:\d|-\p{Lu}|-\w+-)|[\w-]+\s+(?:identifier|variable|key|flag|branch|command)\b)\w+(?:-\w+)+\b
         | \b[\p{Ll}]+[\p{Lu}][\p{L}\p{N}]*\b
         """#)
 
@@ -30,6 +30,26 @@ enum AgentEdits {
 
     static func literals(_ text: String) -> [String] {
         spans(text).map { String(text[$0]) }
+    }
+
+    // Only remove adjacent restarts in prose. Do not fold emphatic repetition,
+    // numbers, negatives, “that that”, “had had”, or words inside literal text.
+    private static let restart = try! NSRegularExpression(
+        pattern: #"(?i)\b(what is|i think|i want to|i|we|you|it|the|a|an|and|but|so|this)(?:,? +\1\b)+(?= +\p{L})"#)
+
+    static func removingStutters(_ text: String) -> String {
+        let matches = restart.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard !matches.isEmpty else { return text }
+        let protected = spans(text)
+        var start = text.startIndex, result = ""
+        for match in matches {
+            guard let range = Range(match.range, in: text), let first = Range(match.range(at: 1), in: text),
+                  !protected.contains(where: { $0.overlaps(range) }),
+                  text[first] == "I" || text[range].contains(where: \.isLowercase) else { continue }
+            result += text[start..<first.upperBound]
+            start = range.upperBound
+        }
+        return result + text[start...]
     }
 
     /// Keep strings that happen to sound like filler words intact, even on a skip or
@@ -112,7 +132,9 @@ enum AgentEdits {
         var sentence: [String] = []
         func endSentence(_ mark: String, more: Bool) {
             let scoped = !scope.isDisjoint(with: sentence)
-            let question = mark == "?" && !(allowQuestion && questions.contains(sentence.first ?? ""))
+            let permitsQuestion = allowQuestion && questions.contains(sentence.first ?? "") &&
+                !sentence.starts(with: ["do", "not"])
+            let question = mark == "?" && !permitsQuestion
             // Custom styles may rephrase unrelated prose. Keep the words attached to
             // protected actions and quantities, allowing politeness to be trimmed.
             if strict {
@@ -140,6 +162,13 @@ enum AgentEdits {
         text.replacing(/(?i)\bslash [\w-]+(?: slash [\w-]+)+/) { match in
             "/" + match.output.dropFirst(6).replacing(/(?i)\s+slash\s+/, with: "/")
         }
+    }
+
+    // Only bridge common prose compounds. A quoted phrase, flag, named
+    // identifier or command includes its own delimiter or prefix in the span.
+    private static func checkedLiterals(_ text: String, strict: Bool) -> [String] {
+        guard strict else { return literals(text) }
+        return literals(text).filter { !["up-to-date", "speech-to-text", "text-to-speech"].contains($0.lowercased()) }
     }
 
     private static let protected = Cleanup.numberWords.union([
@@ -176,20 +205,33 @@ enum AgentEdits {
         if let risk = DictationQuality.risk(raw: raw, reply: reply, dictionary: dictionary) { return risk }
         var source = spokenLiterals(finish(raw))
         let revised = finish(reply)
-        if literals(source) != literals(spokenLiterals(revised)) { return .literal }
+        if checkedLiterals(source, strict: strict) != checkedLiterals(spokenLiterals(revised), strict: strict) { return .literal }
         // The existing permission check is the authority for the narrow "yeah, no" aside.
         if !revised.contains(/(?i)\bno\b/) {
             source = source.replacing(/(?i)\byeah,? no, (?=I (?:guess|think)\b)/, with: "")
         }
         let original = DictationQuality.contextual(source, dictionary: dictionary)
         let before = words(original, casual: casual, strict: strict)
-        let after = words(spokenLiterals(revised), allowQuestion: !source.contains("?"), casual: casual, strict: strict)
-        return matches(before, after, dictionary: dictionary) ? nil : .wording
+        let proposal = spokenLiterals(revised)
+        let after = words(proposal, allowQuestion: !source.contains("?"), casual: casual, strict: strict)
+        if matches(before, after, dictionary: dictionary) { return nil }
+        let fluent = removingStutters(original)
+        guard fluent != original else { return .wording }
+        return matches(words(fluent, casual: casual, strict: strict), after, dictionary: dictionary) ? nil : .wording
     }
 
     /// Retain independent whole sentences. If the model changed the boundaries, only
     /// consider local formatting between matching words, never inserted/deleted clauses.
     static func recover(_ raw: String, _ reply: String, dictionary: [String]) -> String? {
+        let local = removingStutters(raw)
+        if local != raw, issue(raw, local, dictionary: dictionary, strict: true) == nil {
+            let merged = independentEdits(local, reply, dictionary: dictionary) ?? local
+            return issue(raw, merged, dictionary: dictionary, strict: true) == nil ? merged : local
+        }
+        return independentEdits(raw, reply, dictionary: dictionary)
+    }
+
+    private static func independentEdits(_ raw: String, _ reply: String, dictionary: [String]) -> String? {
         func sentences(_ text: String) -> [String] {
             text.matches(of: /.+?(?:[.!?](?=\s|$)|$)/).map { String($0.output).trimmingCharacters(in: .whitespaces) }
         }

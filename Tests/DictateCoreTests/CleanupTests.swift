@@ -87,6 +87,11 @@ private struct UncooperativeCleaner: TranscriptCleaner {
                                  asrMs: 100, cleanupMs: 0, fallback: false, skipped: true, firstTokenMs: 900)
     let data = try JSONEncoder().encode(result)
     #expect(try JSONDecoder().decode(DictationResult.self, from: data).skipped)
+    var recovered = result
+    recovered.captureRecovery = .audioGap
+    let saved = try JSONEncoder().encode(recovered)
+    #expect(try JSONDecoder().decode(DictationResult.self, from: saved).captureRecovery == .audioGap)
+    #expect(try JSONDecoder().decode(DictationResult.self, from: data).captureRecovery == nil)
     #expect(try JSONDecoder().decode(DictationResult.self, from: data).firstTokenMs == 900)
     var old = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     old.removeValue(forKey: "skipped"); old.removeValue(forKey: "firstTokenMs")
